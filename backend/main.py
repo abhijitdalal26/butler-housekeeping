@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from sqlalchemy import func, select, text
@@ -22,6 +23,54 @@ async def startup(app):
 
 
 app = FastAPI(lifespan=startup)
+
+
+@app.get("/api/demo/{role}")
+def enter(
+    role: Literal["manager", "supervisor", "cleaner", "reception"],
+    cleaner: int | None = None,
+):
+    # Public demo only. Each tab uses one opaque workspace token.
+    with Session(db.engine) as s:
+        if role == "cleaner" and cleaner is None:
+            return {
+                "cleaners": [
+                    {"id": c.id, "name": c.name}
+                    for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
+                ]
+            }
+        w = s.scalar(
+            select(db.Workspace).where(
+                db.Workspace.role == role, db.Workspace.cleaner == cleaner
+            )
+        )
+        if not w:
+            raise HTTPException(404, "Unknown workspace.")
+        return {"token": w.token}
+
+
+def allow(*roles):
+    def authorize(x_workspace: str = Header(default="")):
+        with Session(db.engine) as s:
+            w = s.get(db.Workspace, x_workspace)
+            if not w or w.role not in ("manager", *roles):
+                raise HTTPException(
+                    403, "This action is unavailable in this workspace."
+                )
+            return w
+
+    return Depends(authorize)
+
+
+@app.get("/api/guest")
+def guest(x_stay: Annotated[UUID, Header()]):
+    with Session(db.engine) as s:
+        r = s.scalar(select(Room).where(Room.stay == str(x_stay)))
+        if not r:
+            raise HTTPException(
+                410, "This guest link has expired. Ask reception for a new link."
+            )
+        return {"number": r.number, "category": r.category}
 
 
 def conflict(message):
@@ -42,7 +91,7 @@ def expired(req):
 
 
 @app.get("/api/board")
-def board():
+def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")]):
     today = now().date()
     db.refresh_arrivals(today)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
@@ -56,6 +105,11 @@ def board():
                 "tasks": [],
                 "notes": [],
                 "messages": [],
+                **(
+                    {"guestLink": "/guest#" + r.stay}
+                    if r.stay and user.role in ("manager", "reception")
+                    else {}
+                ),
             }
             for r in s.scalars(select(Room).order_by(Room.number))
         }
@@ -112,12 +166,32 @@ def board():
                         "resolution": req.reason if req.status == "done" else "",
                     }
                 )
+        if user.role in ("cleaner", "reception"):
+            reviews = []
+            for room in rooms.values():
+                if user.role == "reception":
+                    room["outstanding"] = sum(
+                        t["kind"] == "guest" for t in room["tasks"]
+                    ) + sum(m["status"] != "done" for m in room["messages"])
+                room["messages"] = []
+                if user.role == "cleaner":
+                    room["tasks"] = [
+                        t for t in room["tasks"] if t["cleaner"] == user.cleaner
+                    ]
+                else:
+                    room["notes"] = []
+                    room["tasks"] = [
+                        t for t in room["tasks"] if t["kind"] == "turnover"
+                    ]
+        if user.role == "cleaner":
+            rooms = {n: r for n, r in rooms.items() if r["tasks"]}
         return {
             "date": today,
             "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),
             "cleaners": [
                 {"id": c.id, "name": c.name}
                 for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
+                if not user.cleaner or user.cleaner == c.id
             ],
             "reviews": reviews[::-1],
         }
@@ -151,7 +225,7 @@ def transition(s, r, kind, at):
         r.status = "occupied"
 
 
-@app.post("/api/rooms/{number}/{action}")
+@app.post("/api/rooms/{number}/{action}", dependencies=[allow("reception")])
 def change(
     number: int, action: Literal["checkout", "demo-checkin"], version: int | None = None
 ):
@@ -179,7 +253,7 @@ def task_room(s, id, version):
     return task, r
 
 
-@app.patch("/api/tasks/{id}/assignee")
+@app.patch("/api/tasks/{id}/assignee", dependencies=[allow("supervisor")])
 def assign(id: int, data: Assignment, version: int | None = None):
     with Session(db.engine) as s, s.begin():
         task, _ = task_room(s, id, version)
@@ -190,9 +264,15 @@ def assign(id: int, data: Assignment, version: int | None = None):
 
 
 @app.post("/api/tasks/{id}/complete")
-def complete(id: int, version: int | None = None):
+def complete(
+    id: int,
+    user: Annotated[db.Workspace, allow("cleaner", "supervisor")],
+    version: int | None = None,
+):
     with Session(db.engine) as s, s.begin():
         task, r = task_room(s, id, version)
+        if user.role == "cleaner" and task.cleaner != user.cleaner:
+            raise HTTPException(403, "Only complete work assigned to you.")
         if task.kind == "turnover":
             if r.status != "dirty":
                 conflict("Room is no longer dirty.")
@@ -239,17 +319,38 @@ def save(s, req, r, result):
     r.version += 1
 
 
-@app.post("/api/requests")
-def submit(data: Submission):
+class GuestMessage(BaseModel, extra="forbid"):
+    id: UUID
+    message: Line
+
+
+@app.post("/api/guest")
+def guest_request(data: GuestMessage, x_stay: Annotated[UUID, Header()]):
+    info = guest(x_stay)
+    return submit(Submission(**data.model_dump(), room=info["number"]), str(x_stay))
+
+
+@app.post("/api/requests", dependencies=[allow("reception")])
+def staff_request(data: Submission):
+    return submit(data)
+
+
+def submit(data: Submission, stay: str | None = None):
     id = str(data.id)
     with Session(db.engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11281)"))
         prev = s.get(Request, id)
         if prev:
-            if prev.message != data.message or prev.room != data.room:
+            if (
+                prev.message != data.message
+                or prev.room != data.room
+                or (stay and prev.stay != stay)
+            ):
                 conflict("Submission ID already used.")
             return {"status": prev.status}
         r = lock(s, data.room, data.version)
+        if stay and stay != r.stay:
+            raise HTTPException(410, "This guest link has expired.")
         if r.status != "occupied":
             conflict("Choose an occupied room.")
 
@@ -293,7 +394,7 @@ def submit(data: Submission):
         return {"status": req.status}
 
 
-@app.post("/api/requests/{id}/resolve")
+@app.post("/api/requests/{id}/resolve", dependencies=[allow("supervisor")])
 def resolve(id: str, data: Resolution):
     with Session(db.engine) as s, s.begin():
         n = s.scalar(select(Request.room).where(Request.id == id))
@@ -320,7 +421,7 @@ class Booking(BaseModel):
     occurred_at: AwareDatetime
 
 
-@app.post("/api/booking-events")
+@app.post("/api/booking-events", dependencies=[allow()])
 def booking(data: Booking):
     with Session(db.engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11282)"))
@@ -356,4 +457,11 @@ def booking(data: Booking):
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
 if dist.exists():
+
+    @app.get("/{workspace}", include_in_schema=False)
+    def workspace(
+        workspace: Literal["cleaner", "guest", "supervisor", "reception", "manager"],
+    ):
+        return FileResponse(dist / "index.html")
+
     app.mount("/", StaticFiles(directory=dist, html=True))

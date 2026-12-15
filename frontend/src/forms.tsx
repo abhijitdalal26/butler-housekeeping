@@ -15,6 +15,8 @@ import {
   Inbox,
 } from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
+import { desk, supervisor } from "./model";
+import { GuestLinks } from "./workspaces";
 
 function submissionId() {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -99,6 +101,17 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       .map((s) => s.trim())
       .filter(Boolean);
   const title = (t: string) => <h2 id="dialog-title">{t}</h2>;
+  if (p.type === "links")
+    return (
+      <>
+        {title("Guest access")}
+        <p>
+          Choose a room to preview the guest page. Copy its link to share only
+          that stay. Links expire at checkout.
+        </p>
+        <GuestLinks rooms={occupied} />
+      </>
+    );
   if (p.type === "guest")
     return (
       <>
@@ -321,6 +334,12 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
     return (
       <>
         {title("Check out room " + n + "?")}
+        {!!r.outstanding && (
+          <p className="warning">
+            Unfinished guest items · {r.outstanding}. Check with housekeeping
+            before checkout.
+          </p>
+        )}
         {!!r.tasks.length && (
           <>
             <strong>Still open</strong>
@@ -426,51 +445,73 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           ))}
         </div>
       )}
-      <h3 className="section-title">
-        <ListChecks />
-        Open tasks <small>{r.tasks.length}</small>
-      </h3>
-      {!r.tasks.length && <p>No open tasks</p>}
-      {r.tasks.map((t) => (
-        <div className="task" key={t.id}>
-          <strong>{t.description}</strong>
-          <button
-            className="row"
-            onClick={() =>
-              open({ type: "assign", room: n, task: t.id, version: r.version })
-            }
-          >
-            {t.cleaner ? (
-              <>
-                <span>Assigned cleaner</span>
-                {b.cleaners.find((c) => c.id === t.cleaner)?.name}
-                <ChevronDown />
-              </>
-            ) : (
-              <>
-                <UserRoundPlus />
-                Assign cleaner
-                <ChevronRight />
-              </>
-            )}
-          </button>
-          <button
-            className="action filled"
-            onClick={() =>
-              run(
-                "tasks/" + t.id + "/complete?version=" + r.version,
-                undefined,
-                t.kind === "guest"
-                  ? "Task completed"
-                  : "Room " + n + " is ready",
-              )
-            }
-          >
-            <Check />
-            {t.kind === "guest" ? "Complete task" : "Mark cleaned"}
-          </button>
-        </div>
-      ))}
+      {r.guestLink && (
+        <>
+          <h3 className="section-title">Guest access</h3>
+          <GuestLinks rooms={[r]} />
+        </>
+      )}
+      {desk && r.status === "dirty" && (
+        <p>
+          {b.cleaners.find((c) => c.id === r.tasks[0]?.cleaner)?.name ??
+            "No cleaner assigned"}{" "}
+          · Cleaning pending
+        </p>
+      )}
+      {!desk && (
+        <>
+          <h3 className="section-title">
+            <ListChecks />
+            Open tasks <small>{r.tasks.length}</small>
+          </h3>
+          {!r.tasks.length && <p>No open tasks</p>}
+          {r.tasks.map((t) => (
+            <div className="task" key={t.id}>
+              <strong>{t.description}</strong>
+              <button
+                className="row"
+                onClick={() =>
+                  open({
+                    type: "assign",
+                    room: n,
+                    task: t.id,
+                    version: r.version,
+                  })
+                }
+              >
+                {t.cleaner ? (
+                  <>
+                    <span>Assigned cleaner</span>
+                    {b.cleaners.find((c) => c.id === t.cleaner)?.name}
+                    <ChevronDown />
+                  </>
+                ) : (
+                  <>
+                    <UserRoundPlus />
+                    Assign cleaner
+                    <ChevronRight />
+                  </>
+                )}
+              </button>
+              <button
+                className="action filled"
+                onClick={() =>
+                  run(
+                    "tasks/" + t.id + "/complete?version=" + r.version,
+                    undefined,
+                    t.kind === "guest"
+                      ? "Task completed"
+                      : "Room " + n + " is ready",
+                  )
+                }
+              >
+                <Check />
+                {t.kind === "guest" ? "Complete task" : "Mark cleaned"}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
       {!!r.messages.length && (
         <details className="history" open={r.messages.length <= 2}>
           <summary className="section-title">
@@ -496,7 +537,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           ))}
         </details>
       )}
-      {r.status === "ready" && (
+      {!supervisor && r.status === "ready" && (
         <button
           className="primary"
           onClick={() =>
@@ -511,7 +552,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           Check in demo guest
         </button>
       )}
-      {r.status === "occupied" && (
+      {!supervisor && r.status === "occupied" && (
         <button
           className="action"
           onClick={() =>

@@ -27,6 +27,9 @@ import {
 import "@fontsource-variable/newsreader";
 import "@fontsource-variable/dm-sans";
 import "./styles.css";
+import "./workspaces.css";
+import { role, params, desk, supervisor } from "./model";
+import { Back, Guest, Picker, Tasks, Workspaces } from "./workspaces";
 import { api, Board, Room, Panel, Run, initials } from "./model";
 import { Panels } from "./forms";
 
@@ -88,7 +91,9 @@ function App() {
       await refresh();
       if (url === "requests") {
         const submission = body as { room: number; id: string };
-        if (data.status === "review") {
+        if (desk) {
+          message = "Room " + submission.room + " · Request received";
+        } else if (data.status === "review") {
           message = "Room " + submission.room + " · Sent for staff review";
           setReceipt({ type: "review", id: submission.id });
         } else if (data.status === "done") {
@@ -160,7 +165,11 @@ function App() {
           </div>
           <span className="property">
             <Building2 />
-            The Grand Hotel
+            {role === "manager"
+              ? "The Grand Hotel"
+              : role === "cleaner"
+                ? "Housekeeping"
+                : "The Grand Hotel"}
           </span>
           <div className="space" />
           {board && (
@@ -174,6 +183,7 @@ function App() {
               })}
             </span>
           )}
+          <Back />
           <span className={"live " + (stale ? "offline" : "")}>
             <i />
             {stale ? "Offline" : board ? "Live" : "Connecting"}
@@ -181,34 +191,51 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <div className="title">
-          <h1>Housekeeping</h1>
-          <label className="search">
-            <Search />
-            <input
-              aria-label="Search rooms by number, type or cleaner"
-              placeholder="Room or cleaner"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                hide([]);
-                setNotice("");
-              }}
-            />
-            {search && (
-              <button aria-label="Clear search" onClick={() => setSearch("")}>
-                <X />
+        {role === "manager" && (
+          <>
+            <div className="managerhead">
+              <h1>Manager dashboard</h1>
+              <span>Explore a workspace</span>
+            </div>
+            <Workspaces choose={() => open({ type: "links" })} />
+          </>
+        )}
+        {role !== "cleaner" && (
+          <div className="title">
+            {role === "manager" ? (
+              <h2>Housekeeping</h2>
+            ) : (
+              <h1>{desk ? "Reception" : "Supervisor"}</h1>
+            )}
+            <label className="search">
+              <Search />
+              <input
+                aria-label="Search rooms by number, type or cleaner"
+                placeholder="Room or cleaner"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  hide([]);
+                  setNotice("");
+                }}
+              />
+              {search && (
+                <button aria-label="Clear search" onClick={() => setSearch("")}>
+                  <X />
+                </button>
+              )}
+            </label>
+            {!supervisor && (
+              <button
+                className="primary request"
+                onClick={() => open({ type: "guest" })}
+                disabled={!board || busy}
+              >
+                <Plus /> Guest request
               </button>
             )}
-          </label>
-          <button
-            className="primary request"
-            onClick={() => open({ type: "guest" })}
-            disabled={!board || busy}
-          >
-            <Plus /> Guest request
-          </button>
-        </div>
+          </div>
+        )}
         {stale && (
           <div className="warning" role="alert">
             {board ? "Showing the last saved board." : "Could not load rooms."}
@@ -260,6 +287,8 @@ function App() {
               ))}
             </div>
           )
+        ) : role === "cleaner" ? (
+          <Tasks {...{ board, run, busy }} />
         ) : !rooms.length ? (
           <div className="empty">
             No matching rooms{" "}
@@ -322,7 +351,7 @@ function App() {
           </>
         )}
         <footer>
-          Demo property <span>·</span> {board?.rooms.length ?? 10} rooms
+          Public demo <span>·</span> Fictional requests only
         </footer>
       </main>
       {notice && (
@@ -381,7 +410,46 @@ function Card({ r, board, open, run, busy }: Props) {
           Arrival today
         </div>
       )}
-      {r.status === "dirty" ? (
+      {desk ? (
+        <div className="desk">
+          {r.status === "dirty" ? (
+            <div className="readyline">
+              <BrushCleaning />
+              {person ? "Assigned to " + person.name : "Awaiting assignment"}
+            </div>
+          ) : r.status === "occupied" ? (
+            <>
+              <button className="action" onClick={detail}>
+                Guest link
+              </button>
+              <button
+                className="action"
+                disabled={busy}
+                onClick={() =>
+                  open({ type: "checkout", room: n, version: r.version })
+                }
+              >
+                <LogOut />
+                Check out
+              </button>
+            </>
+          ) : (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  "rooms/" + n + "/demo-checkin?version=" + r.version,
+                  undefined,
+                  "Room " + n + " is occupied",
+                )
+              }
+            >
+              Check in
+            </button>
+          )}
+        </div>
+      ) : r.status === "dirty" ? (
         <>
           <button
             className="who"
@@ -442,13 +510,23 @@ function Card({ r, board, open, run, busy }: Props) {
             )}
             {r.tasks.slice(0, 2).map((task) => (
               <div className="workline" key={task.id}>
-                <button className="worktext" onClick={detail}>
+                <button
+                  className="worktext"
+                  onClick={() =>
+                    open({
+                      type: "assign",
+                      room: n,
+                      task: task.id,
+                      version: r.version,
+                    })
+                  }
+                >
                   <span>{task.description}</span>
-                  {task.cleaner && (
-                    <small>
-                      {board.cleaners.find((c) => c.id === task.cleaner)?.name}
-                    </small>
-                  )}
+                  <small>
+                    {board.cleaners.find((c) => c.id === task.cleaner)?.name ??
+                      "Assign cleaner"}{" "}
+                    ▾
+                  </small>
                 </button>
                 <button
                   className="done"
@@ -501,16 +579,18 @@ function Card({ r, board, open, run, busy }: Props) {
                 <span>No open requests</span>
               )}
           </div>
-          <button
-            className="action"
-            disabled={busy}
-            onClick={() =>
-              open({ type: "checkout", room: n, version: r.version })
-            }
-          >
-            <LogOut />
-            Check out
-          </button>
+          {!supervisor && (
+            <button
+              className="action"
+              disabled={busy}
+              onClick={() =>
+                open({ type: "checkout", room: n, version: r.version })
+              }
+            >
+              <LogOut />
+              Check out
+            </button>
+          )}
         </>
       ) : (
         <div className="readyline">
@@ -521,4 +601,12 @@ function Card({ r, board, open, run, busy }: Props) {
     </article>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  role === "guest" ? (
+    <Guest />
+  ) : role === "cleaner" && !params.has("id") ? (
+    <Picker />
+  ) : (
+    <App />
+  ),
+);

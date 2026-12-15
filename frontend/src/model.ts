@@ -5,6 +5,8 @@ export type Task = {
   cleaner: number | null;
 };
 export type Room = {
+  guestLink?: string;
+  outstanding?: number;
   number: number;
   category: string;
   status: "dirty" | "ready" | "occupied";
@@ -36,7 +38,7 @@ export type Board = {
   cleaners: { id: number; name: string }[];
 };
 export type Panel =
-  | { type: "guest" | "queue" }
+  | { type: "guest" | "queue" | "links" }
   | { type: "review"; id: string }
   | {
       type: "detail" | "checkout" | "assign";
@@ -49,15 +51,43 @@ export type Run = (
   body: unknown,
   notice: string,
 ) => Promise<boolean>;
-export async function api(path: string, body?: unknown) {
+export const role = location.pathname.slice(1) || "manager";
+export const params = new URLSearchParams(location.search);
+export const demo = params.has("demo");
+export const desk = role === "reception";
+export const supervisor = role === "supervisor";
+let workspace: Promise<string> | undefined;
+export async function api(path: string, body?: unknown): Promise<any> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (path === "guest") headers["X-Stay"] = location.hash.slice(1);
+  else if (!path.startsWith("demo/")) {
+    const cleaner =
+      role === "cleaner" ? "?cleaner=" + Number(params.get("id")) : "";
+    workspace ??= api("demo/" + role + cleaner)
+      .then((r) => r.token)
+      .catch((e) => {
+        workspace = undefined;
+        throw e;
+      });
+    headers["X-Workspace"] = await workspace;
+  }
   const res = await fetch("/api/" + path, {
     method:
-      path === "board" ? "GET" : path.includes("assignee") ? "PATCH" : "POST",
-    headers: { "Content-Type": "application/json" },
+      path === "board" ||
+      path.startsWith("demo/") ||
+      (path === "guest" && !body)
+        ? "GET"
+        : path.includes("assignee")
+          ? "PATCH"
+          : "POST",
+    headers,
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(26000),
   });
   const data = await res.json();
+  if (res.status === 403) workspace = undefined;
   if (!res.ok)
     throw new Error(
       typeof data.detail === "string"

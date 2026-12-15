@@ -28,6 +28,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class Workspace(Base):
+    """Fixed demo identities. The public role selector replaces a login."""
+
+    __tablename__ = "workspaces"
+    token: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    role: Mapped[str]
+    cleaner: Mapped[int | None]
+
+
 class Room(Base):
     __tablename__ = "rooms"
     number: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
@@ -138,6 +147,11 @@ def seed(*, reset_demo=False):
         if reset_demo:
             for table in reversed(Base.metadata.sorted_tables):
                 s.execute(table.delete())
+        if not s.scalar(select(Workspace).limit(1)):
+            s.add_all(
+                Workspace(role=name) for name in ("manager", "supervisor", "reception")
+            )
+            s.add_all(Workspace(role="cleaner", cleaner=i) for i in range(1, 5))
         if s.scalar(select(Room).limit(1)):
             return
         s.add_all(

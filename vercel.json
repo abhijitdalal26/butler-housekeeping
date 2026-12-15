@@ -3,14 +3,16 @@
   "installCommand": "npm ci --prefix frontend",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
-  "crons": [{ "path": "/api/board", "schedule": "0 1 * * *" }],
   "functions": {
     "api/index.py": {
       "maxDuration": 45,
       "excludeFiles": "frontend/**"
     }
   },
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/(cleaner|guest|supervisor|reception|manager)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",

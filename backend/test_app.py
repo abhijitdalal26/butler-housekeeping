@@ -18,6 +18,7 @@ def client(monkeypatch):
     monkeypatch.setenv("AI_API_KEY", "")
     try:
         with TestClient(main.app) as c:
+            c.headers["X-Workspace"] = c.get("/api/demo/manager").json()["token"]
             yield c
     finally:
         with engine.begin() as con:
@@ -264,6 +265,7 @@ def test_extract(client, monkeypatch):
 def test_reset_only_in_isolated_test_schema(client):
     assert client.post("/api/rooms/101/checkout").is_success
     db.seed(reset_demo=True)
+    client.headers["X-Workspace"] = client.get("/api/demo/manager").json()["token"]
     assert room(client)["status"] == "occupied"
     assert room(client)["tasks"] == []
 
@@ -277,3 +279,104 @@ def test_simultaneous_checkout(client):
         )
     assert sorted(r.status_code for r in responses) == [200, 409]
     assert len(room(client)["tasks"]) == 1
+
+
+def identity(client, role):
+    return {"X-Workspace": client.get("/api/demo/" + role).json()["token"]}
+
+
+def test_four_role_handoff(client, monkeypatch):
+    monkeypatch.setattr(ai, "extract", lambda _: extraction())
+    supervisor = identity(client, "supervisor")
+    desk = identity(client, "reception")
+    cleaner = identity(client, "cleaner?cleaner=2")
+    other = identity(client, "cleaner?cleaner=1")
+
+    def view(headers):
+        return client.get("/api/board", headers=headers).json()
+
+    def get101(headers):
+        return next(r for r in view(headers)["rooms"] if r["number"] == 101)
+
+    stay = get101(desk)["guestLink"].split("#")[1]
+    guest = {"X-Stay": stay, "X-Workspace": ""}
+    assert client.get("/api/guest", headers=guest).json() == {
+        "number": 101,
+        "category": "Deluxe King",
+    }
+    assert client.get("/api/board", headers=guest).status_code == 403
+    data = request()
+    assert client.post("/api/guest", headers=guest, json=data).status_code == 422
+    del data["room"]
+    for _ in range(2):
+        assert (
+            client.post("/api/guest", headers=guest, json=data).json()["status"]
+            == "done"
+        )
+    assert "guestLink" not in get101(supervisor)
+    assert get101(desk)["outstanding"] == 1 and not get101(desk)["messages"]
+    assert not view(cleaner)["rooms"]
+
+    def assign_and_finish():
+        (task,) = get101(supervisor)["tasks"]
+        url = f"/api/tasks/{task['id']}"
+        assert client.patch(
+            url + "/assignee", headers=supervisor, json={"cleaner": 2}
+        ).is_success
+        assert client.post(url + "/complete", headers=other).status_code == 403
+        r = get101(cleaner)
+        assert (
+            not r["messages"] and "guestLink" not in r and not view(cleaner)["reviews"]
+        )
+        if task["kind"] == "guest":
+            assert r["notes"] == ["skip cleaning today"]
+        assert client.post(url + "/complete", headers=cleaner).is_success
+
+    assign_and_finish()
+    assert get101(desk)["status"] == "occupied"
+    assert client.post("/api/rooms/101/checkout", headers=desk).is_success
+    assert get101(supervisor)["status"] == "dirty"
+    assign_and_finish()
+    assert get101(desk)["status"] == "ready"
+    assert client.post("/api/rooms/101/demo-checkin", headers=desk).is_success
+    assert client.get("/api/guest", headers=guest).status_code == 410
+    assert client.post("/api/guest", headers=guest, json=data).status_code == 410
+    assert get101(desk)["guestLink"] != "/guest#" + stay
+
+
+@pytest.mark.parametrize(
+    "role", ["supervisor", "reception", "cleaner?cleaner=1", "anonymous"]
+)
+def test_workspace_boundaries(client, role):
+    headers = identity(client, role) if role != "anonymous" else {"X-Workspace": ""}
+    task = room(client, 103)["tasks"][0]["id"]
+    if role != "reception":
+        assert (
+            client.post("/api/rooms/101/checkout", headers=headers).status_code == 403
+        )
+        assert (
+            client.post("/api/requests", headers=headers, json=request()).status_code
+            == 403
+        )
+    if role != "supervisor":
+        assert (
+            client.patch(
+                f"/api/tasks/{task}/assignee", headers=headers, json={"cleaner": 2}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/api/requests/example/resolve",
+                headers=headers,
+                json={"reason": "test"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(f"/api/tasks/{task}/complete", headers=headers).status_code
+            == 403
+        )
+    assert (
+        client.post("/api/booking-events", headers=headers, json={}).status_code == 403
+    )

@@ -1,0 +1,288 @@
+a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.back,
+.profile,
+.linkrow,
+.linkrow a,
+.managerhead,
+.switchboard button,
+.jobline,
+.welcome,
+.desk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.back {
+  min-height: 44px;
+  font-weight: 600;
+  width: fit-content;
+}
+.managerhead {
+  margin: 32px 0 18px;
+  align-items: baseline;
+}
+.managerhead > span,
+.switchboard small,
+.narrow p,
+.caught small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.switchboard {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.switchboard button,
+.welcome {
+  background: #f8eddb;
+  color: #2f382b;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.switchboard button {
+  border: 1px solid #ebdfcb;
+  text-align: left;
+  font-size: 16px;
+  padding: 6px 14px 6px 0;
+  justify-content: start;
+  gap: 0;
+}
+.switchboard button:hover,
+.profile:hover,
+.linkrow a:hover {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.switchboard svg,
+.profile svg {
+  margin-left: auto;
+}
+.switchboard small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #665f50;
+}
+.art {
+  display: block;
+  width: 40%;
+  aspect-ratio: 1.5;
+  flex: none;
+  background: url("./workspaces.webp") no-repeat;
+  background-size: 200% 200%;
+  mask-image: radial-gradient(
+    ellipse 62% 67% at center,
+    black 70%,
+    transparent 100%
+  );
+}
+.art1 {
+  background-position: 100% 0;
+}
+.art2 {
+  background-position: 0 100%;
+}
+.art3 {
+  background-position: 100% 100%;
+}
+.switchboard + .title {
+  margin: 26px 0 16px;
+}
+.title h2 {
+  margin: 5px auto 0 0;
+  font: 500 34px/1 var(--serif);
+  letter-spacing: -1px;
+}
+.linkrow {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.linkrow a {
+  min-height: 44px;
+  font-weight: 600;
+}
+.desk {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.desk button {
+  flex: auto;
+  margin: 0;
+}
+.desk .readyline {
+  margin: 0;
+}
+.narrow {
+  width: min(92%, 540px);
+  margin: clamp(24px, 6vw, 70px) auto;
+}
+.narrow h1 {
+  font-size: clamp(31px, 5vw, 44px);
+}
+.profile,
+.job,
+.guestbody,
+.caught {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 20px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.profile {
+  font-size: 16px;
+  font-weight: 600;
+}
+.profile .avatar {
+  width: 39px;
+  height: 39px;
+}
+.shift {
+  width: min(100%, 570px);
+  margin-top: 16px;
+}
+.shift h1 {
+  margin-top: 16px;
+}
+.shift .room-meta {
+  margin: 0;
+  text-transform: capitalize;
+  flex-wrap: wrap;
+}
+.shift .instructions {
+  color: #315686;
+  margin: 10px 0;
+}
+.jobline {
+  justify-content: space-between;
+  padding-top: 14px;
+}
+.jobline button {
+  white-space: nowrap;
+  flex: none;
+}
+.caught {
+  text-align: center;
+  font-size: 20px;
+  padding: 38px 16px;
+}
+.caught svg,
+.guestbody > svg {
+  width: 38px;
+  height: 38px;
+  color: #277350;
+  display: block;
+  margin: 0 auto 14px;
+}
+.caught small {
+  display: block;
+  font-size: 14px;
+  margin-top: 8px;
+}
+.welcome {
+  justify-content: space-between;
+  padding: 20px 0 20px 24px;
+  border-radius: 20px 20px 0 0;
+  gap: 0;
+}
+.welcome h1 {
+  margin-top: 12px;
+  line-height: 1.05;
+}
+.guestbody {
+  margin: 0;
+  border-radius: 0 0 20px 20px;
+  padding: 24px;
+}
+.guestbody .primary {
+  width: 100%;
+  min-height: 48px;
+}
+.guestbody textarea {
+  font-size: 16px;
+}
+.guestbody .examples {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.guestbody .examples button {
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 14px;
+}
+.guestbody[role="status"] {
+  text-align: center;
+}
+.guestbody .action {
+  width: 100%;
+}
+@media (max-width: 1050px) {
+  .switchboard {
+    grid-template-columns: 1fr 1fr;
+  }
+  .art {
+    max-width: 116px;
+  }
+}
+@media (max-width: 760px) {
+  .bar:has(.back) .property,
+  .managerhead > span {
+    display: none;
+  }
+  .managerhead {
+    margin: 22px 0 14px;
+  }
+  .switchboard {
+    gap: 8px;
+  }
+  .switchboard button {
+    padding: 8px 4px 8px 0;
+    font-size: 14px;
+    border-radius: 12px;
+    min-height: 66px;
+  }
+  .switchboard small {
+    font-size: 11px;
+  }
+  .switchboard svg {
+    display: none;
+  }
+  .switchboard + .title {
+    margin: 20px 0 12px;
+  }
+  .title h2 {
+    font-size: clamp(22px, 6vw, 30px);
+  }
+  .narrow .welcome h1 {
+    font-size: 30px;
+  }
+  .welcome {
+    padding: 16px 0 16px 18px;
+  }
+  .welcome > div {
+    font-size: 12px;
+  }
+  .guestbody,
+  .job {
+    padding: 16px;
+  }
+  .title:not(:has(.request)) .search {
+    grid-column: 1/-1;
+  }
+  .jobline .primary {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 360px) {
+  .switchboard small {
+    font-size: 10px;
+  }
+  .switchboard .art {
+    width: 36%;
+  }
+}
