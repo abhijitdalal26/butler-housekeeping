@@ -39,3 +39,60 @@ def test_partial_or_invented_output_requires_review(monkeypatch, answer):
         ai, "extract", lambda msg: {"tasks": [answer], "notes": [], "review": False}
     )
     assert ai.interpret("Extra towels and skip cleaning today")[0] is None
+
+
+@pytest.mark.parametrize(
+    ("message", "tasks", "notes"),
+    [
+        ("Do not clean today", ["Do not clean today"], []),
+        ("No towels please", ["towels"], []),
+        (
+            "Extra towels and skip cleaning today",
+            ["Extra towels and skip cleaning today"],
+            [],
+        ),
+        ("12 towels", ["2 towels"], []),
+        ("two towels", ["two towels", "two towels"], []),
+        ("Send towels to room 309", ["Send towels to room 309"], []),
+        ("towels or blankets", ["towels", "blankets"], []),
+        ("Extra towels", [], ["Extra towels"]),
+        ("Skip cleaning and bring water", [], ["Skip cleaning and bring water"]),
+    ],
+)
+def test_unsafe_extractions_need_review(monkeypatch, message, tasks, notes):
+    monkeypatch.setattr(
+        ai, "extract", lambda _: {"tasks": tasks, "notes": notes, "review": False}
+    )
+    assert ai.interpret(message)[0] is None
+
+
+def test_two_distinct_supplies(monkeypatch):
+    monkeypatch.setattr(
+        ai,
+        "extract",
+        lambda _: {
+            "tasks": ["Two pillows and a blanket"],
+            "notes": [],
+            "review": False,
+        },
+    )
+    result, _ = ai.interpret("Two pillows and a blanket, please.")
+    assert result.tasks == ["Two pillows", "a blanket"]
+
+
+def test_polite_framing_and_do_not_disturb(monkeypatch):
+    payload = {
+        "tasks": ["3 towels", "1 bathrobe"],
+        "notes": ["Do not disturb until noon"],
+        "review": False,
+    }
+    monkeypatch.setattr(ai, "extract", lambda _: payload)
+    for start in ["I'd like", "I’d like", "I would like"]:
+        result, _ = ai.interpret(
+            start + " 3 towels and 1 bathrobe. Do not disturb until noon."
+        )
+        assert (
+            result is not None
+            and result.tasks == payload["tasks"]
+            and result.notes == payload["notes"]
+        )
