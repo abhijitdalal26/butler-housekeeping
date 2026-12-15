@@ -144,6 +144,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
     headers["X-Workspace"] = await workspace;
   }
   const res = await fetch("/api/" + path, {
+    cache: "no-store",
     method:
       path === "board" ||
       path.startsWith("history?") ||

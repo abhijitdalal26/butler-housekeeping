@@ -1047,6 +1047,13 @@ blockquote {
   height: 16px;
 }
 
+.last-updated {
+  display: block;
+  color: #53645d;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 10px;
+}
 .status-tabs {
   gap: 4px;
 }

@@ -72,7 +72,7 @@ For Vercel, deploy from the repository root with the same server-side environmen
 ## Decisions and trade-offs
 
 - PostgreSQL row locks and a unique index protect turnover. Guest work cannot change room readiness. Stay identifiers prevent stale instructions crossing into another visit.
-- One snapshot every 15 seconds keeps the client small. At larger properties, paginate history and consider push updates.
+- One snapshot every five seconds keeps the client small. At larger properties, paginate history and consider push updates.
 - The first board read each hotel day simulates incoming bookings for up to two dirty rooms and one ready room. It leaves existing assignments, tasks and stays untouched. Check-in consumes that arrival. The demo never auto-resets.
 - Common supply lists can be split into separate tasks. English checks flag conflicting alternatives, room references and negative instructions treated as tasks for review. These conservative checks can route legitimate messages to staff, particularly in other languages.
 - Inference runs outside transactions. The model proposes exact quotes from the guest’s message. The server validates them before writing tasks or notes. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
@@ -88,7 +88,7 @@ The board is organized around the decisions staff make during a shift.
 - **Find work.** Search by room number, room type or cleaner. The review and manager decision banners appear when something needs attention.
 - **See priorities.** On desktop, Dirty, Occupied and Ready appear side by side. On a phone, managers select a status to show one group at a time. Search checks all three groups. Reception and Supervisor can jump to each group. Rooms marked **Arrival today** appear first within their group.
 - **Act on a room.** A dirty room shows its cleaner and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
-- **Stay in sync.** Visible boards refresh every 15 seconds. If a colleague changes a room while a form is open, check the latest version before trying again.
+- **Stay in sync.** Visible boards and guest requests refresh every five seconds and when you return or reconnect. Last updated shows the most recent successful refresh. On mobile, managers, supervisors and receptionists can switch between Dirty, Occupied and Ready. Choose Ready to check in a guest. If a colleague changes a room while a form is open, check the latest version before trying again.
 
 ### Ask Butler
 

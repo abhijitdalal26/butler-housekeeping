@@ -1,3 +1,4 @@
+import { LastUpdated, useSnapshot } from "./sync";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -322,33 +323,11 @@ function Clarify({
 }
 
 export function Guest() {
-  const [room, setRoom] = useState<
+  const { data: room, updated, failure, refresh } = useSnapshot<
     Pick<Room, "number" | "category" | "guestName"> & {
       history: GuestRecord[];
     }
-  >();
-  const [offline, setOffline] = useState(false);
-  const seq = useRef(0);
-  async function refresh() {
-    const n = ++seq.current;
-    try {
-      const info = await api("guest");
-      if (n !== seq.current) return;
-      setRoom(info);
-      setOffline(false);
-    } catch (e) {
-      if (n !== seq.current) return;
-      const expired = e instanceof Error && e.message.includes("expired");
-      if (expired) {
-        setRoom(undefined);
-        history.replaceState(null, "", "/guest");
-      }
-      setOffline(true);
-      setError(
-        expired ? e.message : "Unable to refresh your requests. Please retry.",
-      );
-    }
-  }
+  >(stay ? "guest" : null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, edit] = useState("");
@@ -364,15 +343,7 @@ export function Guest() {
     const reload = () => location.reload();
     window.addEventListener("popstate", reload);
     if (!stay) setError("Ask reception for your room’s guest link.");
-    else refresh();
-    const poll = () => {
-      if (!document.hidden && stay) refresh();
-    };
-    const timer = setInterval(poll, 15000);
-    window.addEventListener("focus", poll);
     return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", poll);
       window.removeEventListener("popstate", reload);
     };
   }, []);
@@ -405,9 +376,9 @@ export function Guest() {
       <Header />
       <main className="narrow stay">
         {!room ? (
-          error ? (
+          failure || error ? (
             <div role="alert" className="warning">
-              {error}
+              {failure || error}
               <button onClick={() => location.reload()}>Retry</button>
             </div>
           ) : (
@@ -532,8 +503,9 @@ export function Guest() {
                 <h2>My requests</h2>
                 <button onClick={refresh}>Refresh</button>
               </div>
-              {offline && (
-                <p role="alert">Updates paused. Tap Refresh to retry.</p>
+              <LastUpdated at={updated} />
+              {failure && (
+                <p role="alert">Showing saved requests. Retrying automatically.</p>
               )}
               {!room.history.length && (
                 <p>Requests sent from this link will appear here.</p>

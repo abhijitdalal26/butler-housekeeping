@@ -1,3 +1,4 @@
+import { LastUpdated, useSnapshot } from "./sync";
 import { BadgeGuide, TaskBadges } from "./TaskBadges";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -45,9 +46,8 @@ const groups = [
 ] as const;
 
 function App() {
-  const [board, setBoard] = useState<Board>();
+  const { data: board, updated, failure: stale, refresh } = useSnapshot<Board>("board");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -66,37 +66,12 @@ function App() {
     return () => media.removeEventListener("change", update);
   }, []);
   const [hidden, hide] = useState<string[]>([]);
-  const seq = useRef(0);
   const timer = useRef<number>(0);
   function open(p: Panel | null) {
     setPanel(p);
     setError("");
     setNotice("");
   }
-  async function refresh() {
-    const id = ++seq.current;
-    try {
-      const data = await api("board");
-      if (seq.current === id) {
-        setBoard(data);
-        setStale(false);
-      }
-    } catch {
-      if (seq.current === id) setStale(true);
-    }
-  }
-  useEffect(() => {
-    refresh();
-    const poll = () => {
-      if (!document.hidden) refresh();
-    };
-    const t = setInterval(poll, 15000);
-    window.addEventListener("focus", poll);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener("focus", poll);
-    };
-  }, []);
   const run: Run = async (url, body, message) => {
     if (busy) return false;
     setBusy(true);
@@ -173,7 +148,7 @@ function App() {
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
     ) ?? [];
-  const statusTabs = role === "manager" && mobile && !searching;
+  const statusTabs = mobile && !searching;
   function jump(s: Room["status"]) {
     if (statusTabs) {
       selectStatus(s);
@@ -282,6 +257,7 @@ function App() {
           </div>
         )}
         {(role === "manager" || supervisor) && <BadgeGuide />}
+        <LastUpdated at={updated} />
         {stale && (
           <div className="warning" role="alert">
             {board ? "Showing the last saved board." : "Could not load rooms."}
