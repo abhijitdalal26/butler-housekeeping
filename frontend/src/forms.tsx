@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
 import { desk, supervisor } from "./model";
-import { GuestLinks } from "./workspaces";
+import { GuestLinks } from "./sharing";
 
 function submissionId() {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -107,8 +107,8 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       <>
         {title("Guest access")}
         <p>
-          Choose a room to preview the guest page. Copy its link to share only
-          that stay. Links expire at checkout.
+          Select a room to preview it, or use Share &amp; QR to welcome a guest.
+          Links expire at checkout.
         </p>
         <GuestLinks rooms={occupied} />
       </>

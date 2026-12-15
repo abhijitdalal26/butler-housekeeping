@@ -13,7 +13,8 @@ React and TypeScript render the five views. They all use the same Python FastAPI
 | Where to look | Responsibility |
 | --- | --- |
 | [Board](frontend/src/main.tsx) and [forms](frontend/src/forms.tsx) | Room cards, search, checkout, assignments, reviews and decisions |
-| [Workspaces](frontend/src/workspaces.tsx) | Role selector, cleaner task list, guest links, QR codes and request history |
+| [Workspaces](frontend/src/workspaces.tsx) | Role selector, cleaner task list and guest request history |
+| [Guest sharing](frontend/src/sharing.tsx) | Personalized welcome messages, guest links and downloadable QR codes for managers and reception |
 | [API](backend/main.py) | Workspace permissions, room transitions, requests and approvals |
 | [Database](backend/db.py) | Tables, demo rooms, daily arrivals and workload balancing |
 | [Request interpretation](backend/ai.py) | English routing rules, model calls and result validation |
@@ -100,11 +101,37 @@ The board is organized around the decisions staff make during a shift.
 ### A stay from check-in to checkout
 
 1. **Reception checks in a guest.** Choose any ready room and tap **Check in**. For an already occupied room, start with **Guest link**.
-2. **Reception shares access.** Show **QR code** at the desk or use **Copy link** to include it in a check-in message. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
+2. **Reception shares access.** Select **Share & QR** to show a QR code or send a welcome message. Use **Copy link** for just the guest URL. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
 4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Done** after delivery. The room stays occupied.
 5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
 6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
+
+### Sharing a welcome message at check-in
+
+In **Manager**, open the **Guest** card and find an occupied room. In **Reception**, select **Guest link** on the room. Both views offer **Share & QR**.
+
+Check the room number, optionally enter a fictional first name and open **Preview welcome message**. Leaving the name blank gives a general greeting. The name stays in the open panel and is never saved to the hotel database.
+
+| Option | What happens |
+| --- | --- |
+| **WhatsApp** | Opens WhatsApp with the greeting and stay link filled in. Choose the recipient and confirm sending there. |
+| **Share** | Opens the device’s share menu with the same message. If sharing is unavailable, the message opens for manual copying. |
+| **Copy message** | Copies the full greeting and link for pasting into an email or chat. If clipboard access is blocked, select and copy the preview. |
+| **Download QR** | Saves a room-labelled PNG for printing or sharing. The code contains only the stay link. Guests can also scan it directly on screen. |
+
+For example, entering **Asha** for room **101** produces this message with the current stay link in place of the placeholder.
+
+> Hello Asha! Welcome to The Grand Hotel.
+>
+> For room 101, use this link to request towels or amenities, arrange or skip cleaning, and track your requests.
+>
+> [Guest link for this stay]
+>
+> Your link expires at checkout. Enjoy your stay!<br>
+> The Grand Hotel team
+
+The dashboard never sends a message automatically. Share privately with the intended guest. At checkout, the link and any downloaded copies of its QR code expire. Generate a fresh code for the next stay.
 
 ### How automatic assignment works
 

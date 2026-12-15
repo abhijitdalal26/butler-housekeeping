@@ -1,18 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowUpRight,
   ArrowLeft,
   Check,
   ChevronRight,
-  Copy,
   ConciergeBell,
   Send,
   Clock3,
   CircleCheck,
   StickyNote,
 } from "lucide-react";
-import { api, Board, demo, initials, Room, Run, role } from "./model";
+import { api, Board, demo, initials, Room, Run } from "./model";
 
 export function Back() {
   return demo ? (
@@ -62,76 +60,6 @@ export function Workspaces({ choose }: { choose: () => void }) {
         </button>
       ))}
     </div>
-  );
-}
-
-export function GuestLinks({ rooms }: { rooms: Room[] }) {
-  const [show, setShow] = useState("");
-  const [copied, setCopied] = useState("");
-  const links = rooms.filter((r) => r.guestLink);
-  return (
-    <>
-      {links.length === 0 && <p>Check in a guest to create a room link.</p>}
-      {links.map((r) => (
-        <div key={r.guestLink}>
-          <div className="linkrow">
-            <a
-              href={
-                role === "manager"
-                  ? r.guestLink!.replace("#", "?demo=1#")
-                  : r.guestLink
-              }
-            >
-              Room {r.number} <ArrowUpRight />
-            </a>
-            <button
-              className="action"
-              aria-expanded={show === r.guestLink}
-              onClick={() => setShow(show === r.guestLink ? "" : r.guestLink!)}
-            >
-              QR code
-            </button>
-            <button
-              className="action"
-              onClick={async () => {
-                const url = location.origin + r.guestLink;
-                try {
-                  await navigator.clipboard.writeText(url);
-                  setCopied(url);
-                } catch {
-                  window.prompt("Copy this guest link", url);
-                }
-              }}
-            >
-              {copied === location.origin + r.guestLink ? (
-                <>
-                  <Check />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy />
-                  Copy link
-                </>
-              )}
-            </button>
-          </div>
-          {show === r.guestLink && (
-            <div className="guestqr">
-              <QRCodeSVG
-                size={208}
-                level="M"
-                marginSize={4}
-                value={location.origin + r.guestLink}
-                title={"Guest link for room " + r.number}
-              />
-              <strong>Scan for room {r.number}</strong>
-              <p>Request service and check progress until checkout.</p>
-            </div>
-          )}
-        </div>
-      ))}
-    </>
   );
 }
 
