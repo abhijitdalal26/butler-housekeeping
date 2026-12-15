@@ -1,6 +1,6 @@
 # Butler Housekeeping
 
-[Open the live dashboard](https://butler-housekeeping-lake.vercel.app/) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
+[Open the live dashboard](https://butlerboard.vercel.app/) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
 
 Butler Housekeeping is a mobile-friendly dashboard for ten fictional hotel rooms. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
 
@@ -57,7 +57,7 @@ A missing key, ambiguous output, timeout or failed validation sends the saved me
 
 ## API access and booking updates
 
-FastAPI checks the workspace token on staff actions. The public demo issues tokens through `GET /api/demo/{role}`. Use `GET /api/demo/cleaner` to list profiles and `GET /api/demo/cleaner?cleaner=1` to select one. The client sends the token in `X-Workspace`. Guest links carry a stay identifier in the URL fragment. The guest page sends it in `X-Stay` to `GET /api/guest` and `POST /api/guest`.
+FastAPI checks the workspace token on staff actions. The public demo issues tokens through `GET /api/demo/{role}`. Use `GET /api/demo/cleaner` to list profiles and `GET /api/demo/cleaner?cleaner=1` to select one. The client sends the token in `X-Workspace`. Guest links carry a stay identifier in the URL fragment. The browser moves it to the current history entry so the address bar shows only /guest. To share access use **Copy link** or scan the QR. Copying /guest from the address bar gives no room access. The guest page sends it in `X-Stay` to `GET /api/guest` and `POST /api/guest`.
 
 To replay the [assignment’s sample booking updates](https://heybutler.io/join/intern-exercise), use the isolated tests or send each event to `POST /api/booking-events` on a development database with a manager token. The duplicate checkout leaves room 101 dirty with one cleaning task. Room 102 stays occupied because the late checkout occurred before its check-in.
 
@@ -81,7 +81,7 @@ For Vercel, deploy from the repository root with the same server-side environmen
 
 ## How the dashboard is laid out
 
-The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. The room board opens immediately. Choose **Views** in the header for Supervisor, Cleaner, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
+The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. The room board opens immediately. Choose **Views** in the header for Supervisor, Cleaner, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
 
 The board is organized around the decisions staff make during a shift.
 
@@ -90,15 +90,25 @@ The board is organized around the decisions staff make during a shift.
 - **Act on a room.** A dirty room shows its cleaner and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
 - **Stay in sync.** Visible boards refresh every 15 seconds. If a colleague changes a room while a form is open, check the latest version before trying again.
 
+### Ask Butler
+
+On the manager board, open **Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. Use the board controls to make changes.
+
+The [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two prior questions to the configured AI provider through `POST /api/manager/chat`. The [report code](backend/manager.py) validates the model’s choice of report and calculates the answer from hotel records. The model never receives a board dump or executes database queries. The conversation stays in the tab until cleared or refreshed. Only usage timestamps are persisted for chat limits. The public demo allows anyone to select the manager role, so use fictional questions only.
+
+Chat has a separate shared limit of 10 questions per minute and 100 per hotel day by default. Set `CHAT_DAILY_LIMIT` on the backend to change the daily allowance. Provider quotas still apply across both AI features.
+
 ### Who uses each view
 
 | Workspace | What needs attention | Everyday actions |
 | --- | --- | --- |
-| [Manager](https://butler-housekeeping-lake.vercel.app/) | The full property and decisions awaiting approval | Oversee work, preview each role, approve or decline exceptions with a note |
-| [Supervisor](https://butler-housekeeping-lake.vercel.app/supervisor) | Assignments, workloads, complaints and unclear requests | Reassign a job, turn a message into tasks or instructions, or escalate it |
-| [Cleaner](https://butler-housekeeping-lake.vercel.app/cleaner) | Only jobs assigned to the selected profile, with relevant room instructions | Deliver items, mark rooms cleaned and see when the list is clear |
-| [Reception](https://butler-housekeeping-lake.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
+| [Manager](https://butlerboard.vercel.app/) | The full property and decisions awaiting approval | Oversee work, preview each role, approve or decline exceptions with a note |
+| [Supervisor](https://butlerboard.vercel.app/supervisor) | Assignments, workloads, complaints and unclear requests | Reassign a job, turn a message into tasks or instructions, or escalate it |
+| [Cleaner](https://butlerboard.vercel.app/cleaner) | Only jobs assigned to the selected profile, with relevant room instructions | Deliver items, mark rooms cleaned and see when the list is clear |
+| [Reception](https://butlerboard.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
 | Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and check **My requests** |
+
+Each view has its own tab title. Choose a profile to open a readable path such as [Maya’s jobs](https://butlerboard.vercel.app/cleaner/maya). Old numeric profile links still work. Staff can return to the board through the Manager link.
 
 ### Completed job history
 

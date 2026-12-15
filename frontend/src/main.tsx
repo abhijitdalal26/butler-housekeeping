@@ -28,9 +28,10 @@ import "@fontsource-variable/newsreader";
 import "@fontsource-variable/dm-sans";
 import "./styles.css";
 import "./workspaces.css";
-import { role, params, desk, supervisor } from "./model";
+import { role, desk, supervisor } from "./model";
 import { Back, Guest, Picker, Tasks } from "./workspaces";
 import { api, Board, Room, Panel, Run, initials } from "./model";
+import { ManagerChat } from "./ManagerChat";
 import { JobHistory } from "./history";
 import { Panels } from "./forms";
 
@@ -198,6 +199,7 @@ function App() {
               Views <ChevronDown />
             </button>
           )}
+          {role === "manager" && <ManagerChat />}
           <Back />
           <span className={"live " + (stale ? "offline" : "")}>
             <i />
@@ -652,8 +654,10 @@ function Card({ r, board, open, run, busy }: Props) {
 createRoot(document.getElementById("root")!).render(
   role === "guest" ? (
     <Guest />
-  ) : role === "cleaner" && !params.has("id") ? (
-    <Picker />
+  ) : role === "cleaner" ? (
+    <Picker>
+      <App />
+    </Picker>
   ) : (
     <App />
   ),

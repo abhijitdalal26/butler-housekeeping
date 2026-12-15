@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, db
+from . import ai, db, manager
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
 
 
@@ -712,8 +712,55 @@ def booking(data: Booking):
         return {"status": r.status}
 
 
+@app.post("/api/manager/chat")
+def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
+    at = now()
+    with Session(db.engine) as s, s.begin():
+        s.execute(text("select pg_advisory_xact_lock(11284)"))
+
+        def usage(since):
+            return s.scalar(
+                select(func.count())
+                .select_from(db.ChatUsage)
+                .where(db.ChatUsage.created >= since)
+            )
+
+        if usage(at - timedelta(minutes=1)) >= 10:
+            raise HTTPException(429, "Chat is busy. Try again in a minute.")
+        if usage(at.replace(hour=0, minute=0, second=0, microsecond=0)) >= int(
+            os.getenv("CHAT_DAILY_LIMIT", "100")
+        ):
+            raise HTTPException(
+                429,
+                "Today's chat limit has been reached. The room board is still available.",
+            )
+        s.add(db.ChatUsage())
+
+    try:
+        query = manager.classify(chat)
+    except ai.PROVIDER_ERRORS:
+        raise HTTPException(
+            503,
+            "I couldn't interpret that question. Try again or check the room board.",
+        ) from None
+
+    snapshot = board(user)
+    jobs = []
+    if query.topic == "completed":
+        day = snapshot["date"] - timedelta(days=int(query.yesterday))
+        jobs = job_history(user, day)["jobs"]
+    return {
+        "answer": manager.answer(query, snapshot, jobs),
+        "time": now().strftime("%H:%M"),
+    }
+
+
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
 if dist.exists():
+
+    @app.get("/cleaner/{profile}", include_in_schema=False)
+    def cleaner_profile(profile: str):
+        return FileResponse(dist / "index.html")
 
     @app.get("/{workspace}", include_in_schema=False)
     def workspace(

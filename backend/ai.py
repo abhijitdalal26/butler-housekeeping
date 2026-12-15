@@ -84,6 +84,10 @@ def consistent(result, message):
 
 
 def extract(message: str):
+    return structured(message, PROMPT, Result)
+
+
+def structured(message: str, prompt: str, schema: type[BaseModel]):
     key = os.getenv("AI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Missing key")
@@ -94,7 +98,7 @@ def extract(message: str):
     if provider == "openai":
         payload = {
             "model": model,
-            "instructions": PROMPT,
+            "instructions": prompt,
             "input": message,
             "store": False,
             "text": {
@@ -102,7 +106,7 @@ def extract(message: str):
                     "type": "json_schema",
                     "name": "housekeeping",
                     "strict": True,
-                    "schema": Result.model_json_schema(),
+                    "schema": schema.model_json_schema(),
                 }
             },
         }
@@ -121,7 +125,7 @@ def extract(message: str):
         payload = {
             "model": model,
             "messages": [
-                {"role": "system", "content": PROMPT},
+                {"role": "system", "content": prompt},
                 {"role": "user", "content": message},
             ],
             "response_format": {"type": "json_object"},
@@ -237,6 +241,19 @@ def route(message):
     return "", review, reason
 
 
+PROVIDER_ERRORS = (
+    httpx.HTTPError,
+    TimeoutError,
+    RuntimeError,
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    StopIteration,
+    AttributeError,
+)
+
+
 def interpret(message):
     try:
         result = Result.model_validate(extract(message))
@@ -253,17 +270,7 @@ def interpret(message):
         ):
             return None, "Please clarify the guest's instructions."
         return result, ""
-    except (
-        httpx.HTTPError,
-        TimeoutError,
-        RuntimeError,
-        ValueError,
-        KeyError,
-        TypeError,
-        IndexError,
-        StopIteration,
-        AttributeError,
-    ):
+    except PROVIDER_ERRORS:
         return (
             None,
             "Automatic processing unavailable. Please review the original message.",

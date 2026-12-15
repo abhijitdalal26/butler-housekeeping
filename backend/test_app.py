@@ -611,3 +611,81 @@ def test_history_midnight_and_staff_completion(client, monkeypatch):
     (job,) = client.get("/api/history?day=2026-05-03").json()["jobs"]
     assert job["completedBy"] == "Supervisor" and job["assignee"] == "Maya Patel"
     assert job["finished"] == "00:01" and job["seconds"] is None
+
+
+def test_chat_manager_only_and_no_guest_data(client, monkeypatch):
+    url = "/api/manager/chat"
+    data = {"question": "Which rooms need cleaning?"}
+    for role in ("supervisor", "reception", "cleaner?cleaner=1"):
+        assert (
+            client.post(url, headers=identity(client, role), json=data).status_code
+            == 403
+        )
+    assert client.post(url, headers={"X-Workspace": ""}, json=data).status_code == 403
+    assert client.post(url, json={"question": " "}).status_code == 422
+    assert (
+        client.post(
+            url, json={"question": "test", "previous": ["a", "b", "c"]}
+        ).status_code
+        == 422
+    )
+
+    def classify(message, prompt, schema):
+        import json
+
+        assert json.loads(message) == {**data, "previous": []}
+        return dict(
+            topic="rooms",
+            room=None,
+            cleaner=None,
+            status="dirty",
+            arrivals=None,
+            yesterday=None,
+        )
+
+    monkeypatch.setattr(ai, "structured", classify)
+    before = client.get("/api/board").json()
+    result = client.post(url, json=data)
+    assert result.json()["answer"] == "Dirty (3) · 103, 106, 108"
+    assert before == client.get("/api/board").json()
+    assert "guestLink" not in result.text
+
+
+def test_chat_answers_and_limits(client, monkeypatch):
+    url = "/api/manager/chat"
+
+    def ask(topic, **changes):
+        query = dict(
+            topic=topic,
+            room=None,
+            cleaner=None,
+            status=None,
+            arrivals=False,
+            yesterday=False,
+        )
+        query.update(changes)
+        monkeypatch.setattr(ai, "structured", lambda *_: query)
+        return client.post(
+            url, json={"question": "Test", "previous": ["rooms"]}
+        ).json()["answer"]
+
+    assert "Maya Patel" in ask("workload")
+    assert "110" in ask("review")
+    assert "Extra towels" in ask("tasks", room=104)
+    assert "102" in ask("rooms", arrivals=True)
+    assert "only read" in ask("unsupported")
+    task = room(client, 104)["tasks"][0]
+    assert client.post(f"/api/tasks/{task['id']}/complete").is_success
+    assert "Extra towels" in ask("completed")
+    assert "0 completed" in ask("completed", yesterday=True)
+    monkeypatch.setenv("CHAT_DAILY_LIMIT", "7")
+    assert client.post(url, json={"question": "Another?"}).status_code == 429
+    assert client.get("/api/board").is_success
+
+
+def test_chat_unavailable(client, monkeypatch):
+    url = "/api/manager/chat"
+    assert client.post(url, json={"question": "summary"}).status_code == 503
+    monkeypatch.setattr(ai, "structured", lambda *_: {"topic": "delete"})
+    assert client.post(url, json={"question": "delete everything"}).status_code == 503
+    assert len(client.get("/api/board").json()["rooms"]) == 10

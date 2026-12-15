@@ -10,12 +10,22 @@ import {
   CircleCheck,
   StickyNote,
 } from "lucide-react";
-import { api, Board, demo, initials, Room, Run } from "./model";
+import {
+  api,
+  Board,
+  role,
+  cleanerPath,
+  selectCleaner,
+  stay,
+  initials,
+  Room,
+  Run,
+} from "./model";
 
 import { JobHistory } from "./history";
 
 export function Back() {
-  return demo ? (
+  return role !== "manager" && role !== "guest" ? (
     <a className="back" href="/">
       <ArrowLeft /> Manager
     </a>
@@ -41,9 +51,9 @@ function Header() {
 
 export function Workspaces({ choose }: { choose: () => void }) {
   const links = [
-    ["Supervisor", "Assign & review", "/supervisor?demo=1"],
-    ["Cleaner", "My tasks", "/cleaner?demo=1"],
-    ["Reception", "Check in & out", "/reception?demo=1"],
+    ["Supervisor", "Assign & review", "/supervisor"],
+    ["Cleaner", "My tasks", "/cleaner"],
+    ["Reception", "Check in & out", "/reception"],
     ["Guest", "Request service", ""],
   ];
   return (
@@ -65,14 +75,19 @@ export function Workspaces({ choose }: { choose: () => void }) {
   );
 }
 
-export function Picker() {
+export function Picker({ children }: { children: React.ReactNode }) {
+  const [selected, setSelected] = useState(false);
   const [people, setPeople] = useState<Board["cleaners"]>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     api("demo/cleaner")
-      .then((data) => setPeople(data.cleaners))
+      .then(({ cleaners }) => {
+        if (selectCleaner(cleaners)) setSelected(true);
+        else setPeople(cleaners);
+      })
       .catch(() => setFailed(true));
   }, []);
+  if (selected) return <>{children}</>;
   return (
     <>
       <Header />
@@ -87,11 +102,7 @@ export function Picker() {
           "Loading team…"
         ) : (
           people.map((c) => (
-            <a
-              key={c.id}
-              className="profile"
-              href={"/cleaner?id=" + c.id + (demo ? "&demo=1" : "")}
-            >
+            <a key={c.id} className="profile" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
               {c.name}
               <ChevronRight />
@@ -131,7 +142,7 @@ export function Tasks({
     .filter((r) => r.tasks.length);
   return (
     <div className="narrow shift">
-      <a className="back" href={demo ? "/cleaner?demo=1" : "/cleaner"}>
+      <a className="back" href="/cleaner">
         <ArrowLeft />
         Change profile
       </a>
@@ -258,7 +269,10 @@ export function Guest() {
     } catch (e) {
       if (n !== seq.current) return;
       const expired = e instanceof Error && e.message.includes("expired");
-      if (expired) setRoom(undefined);
+      if (expired) {
+        setRoom(undefined);
+        history.replaceState(null, "", "/guest");
+      }
       setOffline(true);
       setError(
         expired ? e.message : "Unable to refresh your requests. Please retry.",
@@ -277,19 +291,18 @@ export function Guest() {
   }
   useEffect(() => {
     const reload = () => location.reload();
-    window.addEventListener("hashchange", reload);
-    if (!/^#[0-9a-f-]{36}$/i.test(location.hash))
-      setError("Ask reception for your room’s guest link.");
+    window.addEventListener("popstate", reload);
+    if (!stay) setError("Ask reception for your room’s guest link.");
     else refresh();
     const poll = () => {
-      if (!document.hidden && location.hash) refresh();
+      if (!document.hidden && stay) refresh();
     };
     const timer = setInterval(poll, 15000);
     window.addEventListener("focus", poll);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", poll);
-      window.removeEventListener("hashchange", reload);
+      window.removeEventListener("popstate", reload);
     };
   }, []);
   async function send() {

@@ -64,9 +64,59 @@ export type Run = (
   body: unknown,
   notice: string,
 ) => Promise<boolean>;
-export const role = location.pathname.slice(1) || "manager";
-export const params = new URLSearchParams(location.search);
-export const demo = params.has("demo");
+const [section, profile] = location.pathname.split("/").slice(1);
+export const role = section || "manager";
+const label = role[0].toUpperCase() + role.slice(1);
+document.title = label + " · Butler";
+const legacyId = new URLSearchParams(location.search).get("id");
+let cleanerId: number | undefined;
+
+// Keep access scoped to this browser history entry, including reloads.
+// Opening /guest directly must never reuse another tab's stay.
+const stayToken =
+  role === "guest"
+    ? ((location.hash ? location.hash.slice(1) : history.state?.stay) ?? "")
+    : "";
+export const stay: string =
+  /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(stayToken)
+    ? stayToken
+    : "";
+if (role !== "cleaner") {
+  history.replaceState(
+    stay ? { stay } : null,
+    "",
+    role === "manager" ? "/" : "/" + role,
+  );
+}
+
+type Cleaner = Board["cleaners"][number];
+const firstName = (c: Cleaner) => c.name.trim().split(/\s+/)[0];
+const slugOf = (c: Cleaner) =>
+  firstName(c)
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "");
+export function cleanerPath(c: Cleaner, team: Cleaner[]) {
+  const slug = slugOf(c);
+  const duplicate = team.some(
+    (other) => other.id !== c.id && slugOf(other) === slug,
+  );
+  return (
+    "/cleaner/" + (slug && !duplicate ? slug : (slug || "staff") + "-" + c.id)
+  );
+}
+
+export function selectCleaner(team: Cleaner[]) {
+  const match = team.find((c) =>
+    profile
+      ? cleanerPath(c, team) === "/cleaner/" + profile.toLowerCase()
+      : String(c.id) === legacyId,
+  );
+  cleanerId = match?.id;
+  history.replaceState(null, "", match ? cleanerPath(match, team) : "/cleaner");
+  if (match) document.title = firstName(match) + " · Butler";
+  return Boolean(match);
+}
+
 export const desk = role === "reception";
 export const supervisor = role === "supervisor";
 let workspace: Promise<string> | undefined;
@@ -74,10 +124,9 @@ export async function api(path: string, body?: unknown): Promise<any> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (path === "guest") headers["X-Stay"] = location.hash.slice(1);
+  if (path === "guest") headers["X-Stay"] = stay;
   else if (!path.startsWith("demo/")) {
-    const cleaner =
-      role === "cleaner" ? "?cleaner=" + Number(params.get("id")) : "";
+    const cleaner = role === "cleaner" ? "?cleaner=" + cleanerId : "";
     workspace ??= api("demo/" + role + cleaner)
       .then((r) => r.token)
       .catch((e) => {

@@ -144,6 +144,16 @@ class SubmissionLog(Base):
     )
 
 
+class ChatUsage(Base):
+    """Keep the public manager chat budget separate from guest requests."""
+
+    __tablename__ = "chat_usage"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, index=True
+    )
+
+
 class DemoDay(Base):
     __tablename__ = "demo_days"
     day: Mapped[date] = mapped_column(primary_key=True)

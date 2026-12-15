@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { ArrowUpRight, Check, Copy, QrCode } from "lucide-react";
-import { Room, role } from "./model";
+import { Room } from "./model";
 
 export function GuestLinks({
   rooms,
@@ -26,9 +26,7 @@ export function GuestLinks({
         return (
           <div key={path}>
             <div className="linkrow">
-              <a
-                href={role === "manager" ? path.replace("#", "?demo=1#") : path}
-              >
+              <a href={path}>
                 Room {r.number}
                 <ArrowUpRight />
               </a>
