@@ -149,36 +149,6 @@ def expired(req):
     return req.status == "processing" and req.created < now() - timedelta(minutes=1)
 
 
-class CheckIn(BaseModel, extra="forbid"):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
-    contact: Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=100)
-    ] = ""
-    departure: date | None = None
-
-
-def arrival_details(number, today):
-    """Fictional arrivals stand in for a reservation system in the public demo."""
-    names = (
-        "Anya Rao",
-        "Leo Martin",
-        "Isha Sen",
-        "Ava Chen",
-        "Ravi Shah",
-        "Sam Park",
-        "Nora Kim",
-        "Mia Roy",
-        "Kai Hall",
-        "Zara Ali",
-    )
-    name = names[(number - 101) % len(names)]
-    return CheckIn(
-        name=name,
-        contact=name.lower().replace(" ", ".") + "@example.com",
-        departure=today + timedelta(days=1),
-    )
-
-
 @app.get("/api/board")
 def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")]):
     today = now().date()
@@ -203,29 +173,6 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             }
             for r in records
         }
-        if user.role in ("reception", "manager"):
-            stays = {info.stay: info for info in s.scalars(select(db.StayInfo))}
-            for record in records:
-                number = record.number
-                room = rooms[number]
-                if room["arrival"] and room["status"] != "occupied":
-                    room["reservation"] = arrival_details(number, today).model_dump()
-                elif record.stay:
-                    if record.changed:
-                        room["checkedIn"] = record.changed.astimezone(db.zone).strftime(
-                            "%d %b · %H:%M"
-                        )
-                    if record.changed is None and record.stay not in stays:
-                        # Original fictional occupants predate check-in tracking.
-                        room["reservation"] = (
-                            arrival_details(number, today)
-                            .model_copy(update={"departure": None})
-                            .model_dump()
-                        )
-                    if record.stay in stays:
-                        room["reservation"] = CheckIn.model_validate(
-                            stays[record.stay], from_attributes=True
-                        ).model_dump()
         if user.role == "manager":
             for task, cleaner in s.execute(
                 select(Task, Cleaner.name)
@@ -384,7 +331,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         }
 
 
-def transition(s, r, kind, at, details=None):
+def transition(s, r, kind, at):
     info = s.get(db.StayInfo, r.stay) if r.stay else None
     if info:
         s.delete(info)
@@ -412,8 +359,6 @@ def transition(s, r, kind, at, details=None):
         db.balance(s)
     else:
         r.stay = uid()
-        if details:
-            s.add(db.StayInfo(stay=r.stay, **details.model_dump()))
         r.arrival = None
         r.status = "occupied"
 
@@ -423,19 +368,12 @@ def change(
     number: int,
     action: Literal["checkout", "demo-checkin"],
     version: int | None = None,
-    details: CheckIn | None = None,
 ):
     with Session(db.engine) as s, s.begin():
         r = lock(s, number, version)
         if r.status != ("occupied" if action == "checkout" else "ready"):
             conflict("Room status already changed.")
-        at = now()
-        if action == "demo-checkin":
-            if details is None and r.arrival == at.date():
-                details = arrival_details(number, at.date())
-            if details and details.departure and details.departure < at.date():
-                raise HTTPException(422, "Departure cannot be in the past.")
-        transition(s, r, action, at, details)
+        transition(s, r, action, now())
         return {"status": r.status, "moved": number}
 
 

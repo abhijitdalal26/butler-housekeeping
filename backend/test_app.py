@@ -524,51 +524,19 @@ def test_financial_request_never_becomes_task(client, monkeypatch):
     assert len(client.get("/api/board").json()["approvals"]) == 3
 
 
-def test_arrival_visibility_and_departure(client):
+def test_arrival_checkin_and_expiry(client):
     desk = identity(client, "reception")
-    supervisor = identity(client, "supervisor")
-
-    def view(headers):
-        return next(
-            r
-            for r in client.get("/api/board", headers=headers).json()["rooms"]
-            if r["number"] == 102
-        )
-
-    incoming = view(desk)
-    assert incoming["reservation"]["contact"].endswith("@example.com")
-    assert "reservation" not in view(supervisor)
+    incoming = room(client, 102)
+    assert incoming["arrival"] and "reservation" not in incoming
     url = "/api/rooms/102/demo-checkin?version=" + str(incoming["version"])
-    assert (
-        client.post(url, headers=desk, json={"departure": "2000-01-01"}).status_code
-        == 422
-    )
-    details = {
-        **incoming["reservation"],
-        "name": "Demo Lee",
-        "contact": "demo@example.com",
-    }
-    assert client.post(url, headers=desk, json=details).is_success
-    assert client.post(url, headers=desk, json=details).status_code == 409
+    assert client.post(url, headers=desk).is_success
+    assert client.post(url, headers=desk).status_code == 409
     current = room(client, 102)
-    assert current["reservation"] == view(desk)["reservation"] == details
-    assert "reservation" not in view(supervisor)
-    assert "reservation" in room(client, 104)
-    assigned = room(client, 104)["tasks"][0]["cleaner"]
-    cleaner = identity(client, f"cleaner?cleaner={assigned}")
-    assert all(
-        "reservation" not in item
-        for item in client.get("/api/board", headers=cleaner).json()["rooms"]
-    )
+    assert current["status"] == "occupied" and not current["arrival"]
+    assert "reservation" not in current
     stay = current["guestLink"].split("#")[1]
-    assert (
-        "demo@example.com"
-        not in client.get("/api/guest", headers={"X-Stay": stay}).text
-    )
     assert client.post("/api/rooms/102/checkout", headers=desk).is_success
-    assert "reservation" not in view(desk)
-    with db.Session(db.engine) as s:
-        assert s.get(db.StayInfo, stay) is None
+    assert client.get("/api/guest", headers={"X-Stay": stay}).status_code == 410
 
 
 def test_progress_and_reassignment(client):

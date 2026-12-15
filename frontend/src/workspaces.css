@@ -86,7 +86,6 @@ a {
 .profile,
 .linkrow,
 .linkrow a,
-.managerhead,
 .switchboard button,
 .jobline,
 .welcome,
@@ -100,11 +99,6 @@ a {
   font-weight: 600;
   width: fit-content;
 }
-.managerhead {
-  margin: 32px 0 18px;
-  align-items: baseline;
-}
-.managerhead > span,
 .switchboard small,
 .narrow p,
 .caught small {
@@ -113,7 +107,7 @@ a {
 }
 .switchboard {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
 .switchboard button,
@@ -168,13 +162,22 @@ a {
 .art3 {
   background-position: 100% 100%;
 }
-.switchboard + .title {
-  margin: 26px 0 16px;
+.views {
+  min-height: 44px;
+  font-weight: 600;
+  gap: 4px;
+  color: var(--ink);
 }
-.title h2 {
-  margin: 5px auto 0 0;
-  font: 500 34px/1 var(--serif);
-  letter-spacing: -1px;
+.views svg {
+  width: 16px;
+}
+@media (max-width: 760px) {
+  .bar:has(.views) .property {
+    display: none;
+  }
+  .title:has(.request) h1 {
+    font-size: clamp(21px, 6.4vw, 31px);
+  }
 }
 .linkrow {
   justify-content: space-between;
@@ -185,10 +188,6 @@ a {
 .linkrow .action[aria-expanded="true"] {
   background: #eaf2ec;
   border-color: #adcbbb;
-}
-.sharepanel {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
 }
 .shareintro {
   display: grid;
@@ -215,53 +214,6 @@ a {
   margin: 6px 0 0;
   line-height: 1.4;
 }
-.sharepanel label {
-  font-weight: 600;
-}
-.sharepanel small {
-  color: var(--muted);
-  font-weight: 400;
-}
-.sharepanel input {
-  display: block;
-  padding: 10px;
-  width: 100%;
-  min-height: 44px;
-  margin: 6px 0 12px;
-  border: 1px solid #dddfda;
-  border-radius: 10px;
-  font-size: 16px;
-  font-weight: 400;
-}
-.shareactions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.shareactions .action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-weight: 600;
-  padding: 4px;
-  margin: 0;
-}
-.sharepanel [role="status"]:not(:empty) {
-  color: var(--ink);
-  margin-top: 12px;
-}
-.sharepanel summary {
-  padding: 14px 0 8px;
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--ink);
-}
-.sharepanel textarea {
-  font-size: 16px;
-  line-height: 1.45;
-  resize: vertical;
-}
 @media (max-width: 420px) {
   .linkrow .action svg,
   .linkrow a svg {
@@ -270,17 +222,11 @@ a {
   .linkrow .action {
     padding: 0 7px;
   }
-  .shareactions .action {
-    font-size: 13px;
-  }
 }
 @media (max-width: 345px) {
   .linkrow .action,
   .linkrow a {
     font-size: 12px;
-  }
-  .shareactions svg {
-    display: none;
   }
 }
 .linkrow a {
@@ -412,12 +358,8 @@ a {
   }
 }
 @media (max-width: 760px) {
-  .bar:has(.back) .property,
-  .managerhead > span {
+  .bar:has(.back) .property {
     display: none;
-  }
-  .managerhead {
-    margin: 22px 0 14px;
   }
   .switchboard {
     gap: 8px;
@@ -433,12 +375,6 @@ a {
   }
   .switchboard svg {
     display: none;
-  }
-  .switchboard + .title {
-    margin: 20px 0 12px;
-  }
-  .title h2 {
-    font-size: clamp(22px, 6vw, 30px);
   }
   .narrow .welcome h1 {
     font-size: 30px;
@@ -469,74 +405,23 @@ a {
   }
 }
 
-.desk-summary,
-.loads,
-.stay-info {
+.loads {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 16px;
-  margin-bottom: 16px;
+  margin: 16px 0;
   color: var(--ink);
-}
-.desk-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 14px 0;
-}
-.desk-summary > * {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  text-align: center;
-  font-size: 13px;
-  padding: 0 4px;
-}
-.desk-summary > * + * {
-  border-left: 1px solid var(--line);
-}
-.desk-summary strong {
-  font-size: 23px;
-  font-weight: 600;
 }
 .loads summary {
   cursor: pointer;
   font-weight: 600;
-}
-.stay-info,
-.check-in {
-  display: grid;
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.stay-info {
-  background: #f3f7f3;
-  margin: 15px 0;
-}
-.stay-info h3 {
-  margin: 0;
-}
-.check-in {
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.check-in input {
-  min-width: 0;
-  max-width: 100%;
 }
 .check-actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   flex-wrap: wrap;
-}
-.guest-name {
-  color: var(--ink);
-  margin: 8px 0;
-  overflow-wrap: anywhere;
-  text-align: left;
 }
 .progress-label {
   display: block;
@@ -550,13 +435,6 @@ a {
   min-width: 0;
 }
 @media (max-width: 480px) {
-  .desk-summary > * {
-    font-size: 12px;
-    justify-content: flex-start;
-  }
-  .desk-summary strong {
-    font-size: 20px;
-  }
   .jobline {
     flex-wrap: wrap;
   }

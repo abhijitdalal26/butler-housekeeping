@@ -6,14 +6,12 @@ export type Task = {
   cleaner: number | null;
 };
 export type Room = {
-  checkedIn?: string;
   completed?: {
     id: number;
     description: string;
     cleaner: string | null;
     time: string;
   }[];
-  reservation?: { name: string; contact: string; departure: string | null };
   guestLink?: string;
   outstanding?: number;
   number: number;
@@ -52,7 +50,7 @@ export type Board = {
 };
 export type Panel =
   | { type: "approvals"; id?: string }
-  | { type: "guest" | "queue" | "links" }
+  | { type: "guest" | "queue" | "links" | "views" }
   | { type: "review"; id: string }
   | {
       type: "detail" | "checkin" | "checkout" | "assign";

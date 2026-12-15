@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
 import { desk, supervisor } from "./model";
+import { Workspaces } from "./workspaces";
 import { GuestLinks } from "./sharing";
 
 function submissionId() {
@@ -102,13 +103,20 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       .map((s) => s.trim())
       .filter(Boolean);
   const title = (t: string) => <h2 id="dialog-title">{t}</h2>;
+  if (p.type === "views")
+    return (
+      <>
+        {title("Demo views")}
+        <Workspaces choose={() => open({ type: "links" })} />
+      </>
+    );
   if (p.type === "links")
     return (
       <>
         {title("Guest access")}
         <p>
-          Select a room to preview it, or use Share &amp; QR to welcome a guest.
-          Links expire at checkout.
+          Open a room or scan its QR code to try the guest view. Links expire at
+          checkout.
         </p>
         <GuestLinks rooms={occupied} />
       </>
@@ -119,7 +127,9 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         {title("Guest request")}
         {!guest ? (
           <p>
-            No occupied rooms. Check in a demo guest from a ready room first.
+            {b.rooms.some((r) => r.status === "ready")
+              ? "No occupied rooms. Open a Ready room and select Check in."
+              : "All rooms need cleaning. Mark a Dirty room cleaned, then check in a guest."}
           </p>
         ) : (
           <form
@@ -471,61 +481,24 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         <p>
           {r.category} · Ready {r.arrival && "· Arrival today"}
         </p>
-        <p className="warning">
-          Public demo. Use fictional details only. All fields are optional.
-        </p>
-        <form
-          className="check-in"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            run(
-              "rooms/" + n + "/demo-checkin?version=" + r.version,
-              {
-                name: fields.get("guestName"),
-                contact: fields.get("contact"),
-                departure: fields.get("departure") || null,
-              },
-              "Room " + n + " checked in",
-            );
-          }}
-        >
-          <label>
-            Guest name
-            <input
-              autoComplete="off"
-              name="guestName"
-              maxLength={60}
-              defaultValue={r.reservation?.name}
-            />
-          </label>
-          <label>
-            Contact email or phone
-            <input
-              autoComplete="off"
-              name="contact"
-              maxLength={100}
-              defaultValue={r.reservation?.contact}
-            />
-          </label>
-          <label>
-            Expected checkout
-            <input
-              type="date"
-              name="departure"
-              min={b.date}
-              defaultValue={r.reservation?.departure ?? ""}
-            />
-          </label>
-          <div className="check-actions">
-            <button type="button" className="action" onClick={() => open(null)}>
-              Cancel
-            </button>
-            <button className="primary" type="submit">
-              Confirm check-in
-            </button>
-          </div>
-        </form>
+        <p>Start a new stay and create a guest link for this room?</p>
+        <div className="check-actions">
+          <button className="action" onClick={() => open(null)}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            onClick={() =>
+              run(
+                "rooms/" + n + "/demo-checkin?version=" + r.version,
+                undefined,
+                "Room " + n + " checked in",
+              )
+            }
+          >
+            Confirm check-in
+          </button>
+        </div>
       </>
     );
   if (p.type === "checkout")
@@ -624,25 +597,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         )}
       </div>
       {p.welcome && r.guestLink && (
-        <strong role="status">
-          Checked in · Welcome message ready to share
-        </strong>
-      )}
-      {!supervisor && (r.reservation || r.status === "occupied") && (
-        <div className="stay-info">
-          <h3 className="eyebrow">
-            {r.status === "occupied" ? "Current guest" : "Expected today"}
-          </h3>
-          {r.checkedIn && <span>Checked in · {r.checkedIn}</span>}
-          <strong>{r.reservation?.name || "Name not provided"}</strong>
-          <span>{r.reservation?.contact || "Contact not provided"}</span>
-          <span>
-            Expected checkout · {r.reservation?.departure || "Not provided"}
-          </span>
-          {desk && !!r.outstanding && (
-            <span>Outstanding items · {r.outstanding}</span>
-          )}
-        </div>
+        <strong role="status">Checked in · Guest link ready</strong>
       )}
       {b.approvals
         .filter((a) => a.room === n)

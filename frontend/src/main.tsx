@@ -29,7 +29,7 @@ import "@fontsource-variable/dm-sans";
 import "./styles.css";
 import "./workspaces.css";
 import { role, params, desk, supervisor } from "./model";
-import { Back, Guest, Picker, Tasks, Workspaces } from "./workspaces";
+import { Back, Guest, Picker, Tasks } from "./workspaces";
 import { api, Board, Room, Panel, Run, initials } from "./model";
 import { JobHistory } from "./history";
 import { Panels } from "./forms";
@@ -147,7 +147,6 @@ function App() {
       [
         "room " + r.number,
         r.category,
-        r.reservation?.name,
         ...r.tasks.map(
           (t) =>
             board.cleaners.find((c) => c.id === t.cleaner)?.name ??
@@ -176,11 +175,7 @@ function App() {
           </div>
           <span className="property">
             <Building2 />
-            {role === "manager"
-              ? "The Grand Hotel"
-              : role === "cleaner"
-                ? "Housekeeping"
-                : "The Grand Hotel"}
+            {role === "cleaner" ? "Housekeeping" : "The Grand Hotel"}
           </span>
           <div className="space" />
           {board && (
@@ -194,6 +189,15 @@ function App() {
               })}
             </span>
           )}
+          {role === "manager" && (
+            <button
+              className="views"
+              disabled={!board}
+              onClick={() => open({ type: "views" })}
+            >
+              Views <ChevronDown />
+            </button>
+          )}
           <Back />
           <span className={"live " + (stale ? "offline" : "")}>
             <i />
@@ -202,27 +206,16 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {role === "manager" && (
-          <>
-            <div className="managerhead">
-              <h1>Manager dashboard</h1>
-              <span>Explore a workspace</span>
-            </div>
-            <Workspaces choose={() => open({ type: "links" })} />
-          </>
-        )}
         {role !== "cleaner" && (
           <div className="title">
-            {role === "manager" ? (
-              <h2>Housekeeping</h2>
-            ) : (
-              <h1>{desk ? "Reception" : "Supervisor"}</h1>
-            )}
+            <h1>
+              {desk ? "Reception" : supervisor ? "Supervisor" : "Housekeeping"}
+            </h1>
             <label className="search">
               <Search />
               <input
-                aria-label="Search by room, guest or cleaner"
-                placeholder={desk ? "Room or guest" : "Room or cleaner"}
+                aria-label="Search by room, category or cleaner"
+                placeholder={desk ? "Room or category" : "Room or cleaner"}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -246,15 +239,6 @@ function App() {
               </button>
             )}
           </div>
-        )}
-        {board && (supervisor || role === "manager") && (
-          <details
-            className="loads"
-            onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
-          >
-            <summary>Completed job history</summary>
-            {historyOpen && <JobHistory board={board} />}
-          </details>
         )}
         {stale && (
           <div className="warning" role="alert">
@@ -333,22 +317,6 @@ function App() {
           </div>
         ) : (
           <>
-            {desk && !searching && (
-              <section className="desk-summary" aria-label="Reception summary">
-                {groups.map(([s, label]) => (
-                  <button key={s} onClick={() => jump(s)}>
-                    <strong>
-                      {rooms.filter((r) => r.status === s).length}
-                    </strong>
-                    {label}
-                  </button>
-                ))}
-                <div>
-                  <strong>{rooms.filter((r) => r.arrival).length}</strong>
-                  Arrivals today
-                </div>
-              </section>
-            )}
             {supervisor && !searching && (
               <details className="loads">
                 <summary>Cleaner workloads</summary>
@@ -365,7 +333,7 @@ function App() {
                 })}
               </details>
             )}
-            {!desk && !searching && (
+            {!searching && (
               <nav aria-label="Jump to room status">
                 {groups.map(([s, name]) => (
                   <button key={s} className={s} onClick={() => jump(s)}>
@@ -418,6 +386,15 @@ function App() {
               })}
             </div>
           </>
+        )}
+        {board && (supervisor || role === "manager") && (
+          <details
+            className="loads"
+            onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
+          >
+            <summary>Completed job history</summary>
+            {historyOpen && <JobHistory board={board} />}
+          </details>
         )}
         <footer>
           Public demo <span>·</span> Fictional requests only
@@ -478,11 +455,6 @@ function Card({ r, board, open, run, busy }: Props) {
           <Clock3 />
           Arrival today
         </div>
-      )}
-      {r.reservation?.name && (
-        <button className="guest-name" onClick={detail}>
-          {r.reservation.name}
-        </button>
       )}
       {r.status === "dirty" && t?.started && (
         <small className="progress-label">Cleaning in progress</small>

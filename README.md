@@ -16,7 +16,7 @@ React and TypeScript render the five views. They all use the same Python FastAPI
 | --- | --- |
 | [Board](frontend/src/main.tsx) and [forms](frontend/src/forms.tsx) | Room cards, search, checkout, assignments, reviews and decisions |
 | [Workspaces](frontend/src/workspaces.tsx) | Role selector, cleaner task list and guest request history |
-| [Guest sharing](frontend/src/sharing.tsx) | Personalized welcome messages, guest links and downloadable QR codes for managers and reception |
+| [Guest sharing](frontend/src/sharing.tsx) | Stay links and QR codes for managers and reception |
 | [API](backend/main.py) | Workspace permissions, room transitions, requests and approvals |
 | [Database](backend/db.py) | Tables, demo rooms, daily arrivals and workload balancing |
 | [Request interpretation](backend/ai.py) | English routing rules, model calls and result validation |
@@ -81,7 +81,7 @@ For Vercel, deploy from the repository root with the same server-side environmen
 
 ## How the dashboard is laid out
 
-The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. Four illustrated cards open the supervisor, cleaner, reception and guest experiences. The manager can also work directly on the housekeeping board below them. **Guest** previews the guest experience for a selected stay. **Log Guest Request** lets staff record a message on a guest’s behalf.
+The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. The room board opens immediately. Choose **Views** in the header for Supervisor, Cleaner, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
 
 The board is organized around the decisions staff make during a shift.
 
@@ -102,44 +102,26 @@ The board is organized around the decisions staff make during a shift.
 
 ### Completed job history
 
-Cleaners can switch between **Pending**, **In progress** and **Completed**. Completed shows jobs assigned to that profile, including jobs a supervisor or manager marked done on its behalf. Choose a completion date in hotel time. Managers and supervisors can expand **Completed job history** above the board to filter by both date and assigned cleaner.
+Cleaners can switch between **Pending**, **In progress** and **Completed**. Completed shows jobs assigned to that profile, including jobs a supervisor or manager marked done on its behalf. Choose a completion date in hotel time. Managers and supervisors can expand **Completed job history** below the board to filter by both date and assigned cleaner.
 
 Each entry shows the room, task, start time and duration when available, finish time and who marked the job done. Shared staff accounts identify the role only. Reassignment clears the old start time. Checkout can close unfinished work, so only explicit completions recorded since this feature was introduced count. The log persists across stays. The API excludes guest contact fields and stay links. Use fictional data throughout this public demo.
 
 ### A stay from check-in to checkout
 
-1. **Reception checks in a guest.** Choose a ready room, review or enter fictional guest details and confirm check-in. The welcome panel opens automatically. Arrival names are simulated. Contact details are available to reception and management and removed at checkout. For an already occupied room, start with **Guest link**.
-2. **Reception shares access.** Select **Share & QR** to show a QR code or send a welcome message. Use **Copy link** for just the guest URL. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
+1. **Reception checks in a guest.** Choose a Ready room, select **Check in** and confirm. A unique link and QR code appear. The demo does not collect names or contact details. For an existing stay, select **Guest link** in Reception.
+2. **Reception shares access.** Scan the QR code or use **Copy link**. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
 4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Start task**, then **Done** after delivery. The room stays occupied.
 5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **Assigned** through **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
 6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Start cleaning** and then **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
 
-### Sharing a welcome message at check-in
+### Trying the demo without a phone
 
-In **Manager**, open the **Guest** card and find an occupied room. In **Reception**, select **Guest link** on the room. Both views offer **Share & QR**.
+Choose **Views → Guest** and select an occupied room. To try the AI directly on the board, choose **Log Guest Request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
 
-Check the room number, optionally enter a fictional first name and open **Preview welcome message**. Leaving the name blank gives a general greeting. The name stays in the open panel and is never saved to the hotel database.
+### Why the board comes first
 
-| Option | What happens |
-| --- | --- |
-| **WhatsApp** | Opens WhatsApp with the greeting and stay link filled in. Choose the recipient and confirm sending there. |
-| **Share** | Opens the device’s share menu with the same message. If sharing is unavailable, the message opens for manual copying. |
-| **Copy message** | Copies the full greeting and link for pasting into an email or chat. If clipboard access is blocked, select and copy the preview. |
-| **Download QR** | Saves a room-labelled PNG for printing or sharing. The code contains only the stay link. Guests can also scan it directly on screen. |
-
-For example, entering **Asha** for room **101** produces this message with the current stay link in place of the placeholder.
-
-> Hello Asha! Welcome to The Grand Hotel.
->
-> For room 101, use this link to request towels or amenities, arrange or skip cleaning, and track your requests.
->
-> [Guest link for this stay]
->
-> Your link expires at checkout. Enjoy your stay!<br>
-> The Grand Hotel team
-
-The dashboard never sends a message automatically. Share privately with the intended guest. At checkout, the link and any downloaded copies of its QR code expire. Generate a fresh code for the next stay.
+Staff can inspect rooms, assign a cleaner, mark cleaning complete and check out guests without switching views. Guest access needs only a stay link. The demo omits contact management and outbound messaging. The server sends references like “the usual” to staff review. It also rejects vague hours and split deliveries whose timing could be lost. Staff can read the original text and resolve the request manually.
 
 ### How automatic assignment works
 
@@ -161,7 +143,7 @@ Try this message from a guest link.
 | Missed cleaning | Supervisor | The complaint enters review for follow-up. The supervisor can see work already dispatched. |
 | Refund | Manager | The manager records an approval or decline with a required note. The delivery can proceed while the decision is pending. |
 
-To try **manual escalation**, choose **Guest request → Unclear** on the manager board and send the example. In Supervisor, open the review banner, choose **Escalate to manager**, explain why and select **Send to manager**. Return to Manager, open the decision banner, enter a note and choose **Approve** or **Decline**. The decision is an internal record. It does not issue a refund, change a reservation or contact the guest.
+To try **manual escalation**, choose **Log Guest Request → Unclear** on the manager board and send the example. In Supervisor, open the review banner, choose **Escalate to manager**, explain why and select **Send to manager**. Return to Manager, open the decision banner, enter a note and choose **Approve** or **Decline**. The decision is an internal record. It does not issue a refund, change a reservation or contact the guest.
 
 ### What would change in a real hotel
 

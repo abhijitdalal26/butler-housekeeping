@@ -96,3 +96,31 @@ def test_polite_framing_and_do_not_disturb(monkeypatch):
             and result.tasks == payload["tasks"]
             and result.notes == payload["notes"]
         )
+
+
+@pytest.mark.parametrize(
+    "message, tasks",
+    [
+        ("Could I have the same as last time?", ["the same as last time"]),
+        ("The usual, please.", ["The usual"]),
+        ("Please bring towels and pillows at 5", ["towels", "pillows at 5"]),
+        ("At noon bring towels and water", ["At noon bring towels", "water"]),
+        ("Towels at 5", ["Towels at 5"]),
+        ("Towels and soap tomorrow", ["Towels", "soap tomorrow"]),
+    ],
+)
+def test_ambiguous_quotes_require_review(monkeypatch, message, tasks):
+    monkeypatch.setattr(
+        ai, "extract", lambda _: dict(tasks=tasks, notes=[], review=False)
+    )
+    assert ai.interpret(message)[0] is None
+
+
+def test_reference_rules_and_clear_timed_job(monkeypatch):
+    assert ai.route("The usual, please.")[1]
+    assert ai.route("The usual refund, please.")[2]
+    message = "Bring towels and pillows at 17:00"
+    monkeypatch.setattr(
+        ai, "extract", lambda _: dict(tasks=[message], notes=[], review=False)
+    )
+    assert ai.interpret(message)[0].tasks == [message]

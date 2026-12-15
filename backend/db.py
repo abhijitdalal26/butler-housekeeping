@@ -49,7 +49,7 @@ class Room(Base):
 
 
 class StayInfo(Base):
-    """Optional demo details retained only until departure."""
+    """Legacy stay details are removed on checkout. New stays collect no contact data."""
 
     __tablename__ = "stay_info"
     stay: Mapped[str] = mapped_column(primary_key=True)

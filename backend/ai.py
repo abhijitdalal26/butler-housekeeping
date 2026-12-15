@@ -41,7 +41,34 @@ def split_supplies(task):
     return parts if all(SUPPLY.fullmatch(part) for part in parts) else [task]
 
 
+UNCLEAR_REFERENCE = re.compile(
+    r"\b(?:the usual|as usual|(?:the )?same (?:as|again|thing)|"
+    r"as (?:before|last time|yesterday)|like (?:last time|before|yesterday))\b",
+    re.I,
+)
+TIMING = re.compile(
+    r"\b(?:(?:at|by|after|before|until|around|from|between|in)\s+"
+    r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|checkout)"
+    r"|\d{1,2}(?::\d{2}|\s*[ap]\.?m)|later|tonight|tomorrow|this evening|this morning)\b",
+    re.I,
+)
+
+
+# An unspecified 5 could mean 05:00 or 17:00. A 24-hour time is explicit.
+VAGUE_HOUR = re.compile(
+    r"\b(?:at|by|after|before|until|around)\s+(?:1[0-2]|[1-9])\b"
+    r"(?!:\d{2}|\s*(?:[ap]\.?m\.?\b|in the (?:morning|evening|afternoon)))",
+    re.I,
+)
+
+
 def consistent(result, message):
+    # A quote can be genuine but still depend on a previous conversation.
+    if UNCLEAR_REFERENCE.search(message) or VAGUE_HOUR.search(message):
+        return False
+    # A shared time must not disappear from one of two separate jobs.
+    if len(result.tasks) > 1 and any(TIMING.search(t) for t in result.tasks):
+        return False
     if re.search(r"\broom\s*#?\s*\d+|\bor\b", message, re.IGNORECASE):
         return False
     if any(RESTRICTION.search(task) for task in result.tasks):
@@ -174,6 +201,8 @@ COMPLAINT = re.compile(
 def route(message):
     """Only detach an unambiguous supply request from an approval request."""
     if not MANAGER.search(message):
+        if UNCLEAR_REFERENCE.search(message):
+            return "", "Clarify the reference to the earlier request.", ""
         if COMPLAINT.search(message):
             return "", "Check the guest's complaint and arrange follow-up.", ""
         return message, "", ""
