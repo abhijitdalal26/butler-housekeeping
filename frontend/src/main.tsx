@@ -1,4 +1,4 @@
-import { TaskBadges } from "./TaskBadges";
+import { BadgeGuide, TaskBadges } from "./TaskBadges";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -281,6 +281,7 @@ function App() {
             )}
           </div>
         )}
+        {(role === "manager" || supervisor) && <BadgeGuide />}
         {stale && (
           <div className="warning" role="alert">
             {board ? "Showing the last saved board." : "Could not load rooms."}

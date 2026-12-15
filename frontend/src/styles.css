@@ -1033,7 +1033,7 @@ blockquote {
   color: #196349;
   background: #e6f5ec;
 }
-.task-badges > .changed {
+.task-badges > .reassigned {
   color: #824c17;
   background: #fff1da;
 }
@@ -1041,6 +1041,10 @@ blockquote {
   width: 13px;
   height: 13px;
   color: inherit;
+}
+.task-badges > .ai svg {
+  width: 16px;
+  height: 16px;
 }
 
 .status-tabs {
@@ -1059,4 +1063,57 @@ blockquote {
 }
 .status-tabs + .grid section {
   padding-top: 12px;
+}
+
+.badge-guide {
+  margin: -12px 0 8px;
+}
+.badge-guide summary {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.badge-guide summary::-webkit-details-marker {
+  display: none;
+}
+.badge-guide summary svg {
+  width: 16px;
+  height: 16px;
+}
+.badge-guide[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.badge-guide dl {
+  margin: 0 0 18px;
+  padding: 14px;
+  display: grid;
+  gap: 12px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+}
+.badge-guide dl > div {
+  display: grid;
+  grid-template-columns: 135px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.badge-guide dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #42554d;
+}
+@media (max-width: 480px) {
+  .badge-guide dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
