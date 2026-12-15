@@ -240,7 +240,7 @@ function App() {
         {role !== "cleaner" && (
           <div className="title">
             <h1>
-              {desk ? "Reception" : supervisor ? "Supervisor" : "Housekeeping"}
+              {desk ? "Reception" : supervisor ? "Supervisor" : "Manager dashboard"}
             </h1>
             <label className="search">
               <Search />
