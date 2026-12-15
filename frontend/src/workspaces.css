@@ -463,15 +463,122 @@ a.whatsapp {
   margin-bottom: 12px;
 }
 .guest-chat {
-  width: min(100%, 660px);
+  width: min(100%, 1060px);
   height: 100dvh;
   margin: auto;
   display: flex;
   flex-direction: column;
-  background: #f2f4ee;
-  border-inline: 1px solid var(--line);
+  background: #faf9f6;
   color: var(--ink);
   font-size: 16px;
+}
+.guest-messages {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.guest-intro {
+  padding: 10px 12px 0;
+}
+.guest-intro .greeting {
+  padding: 8px 0 8px 16px;
+}
+.guest-intro h1 {
+  text-wrap: balance;
+  font: 600 26px/1.1 var(--serif);
+  margin: 0;
+}
+.guest-intro p {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.guest-intro .suggestions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+@media (max-width: 759px) {
+  .guest-intro .suggestions button {
+    flex: 1 1 45%;
+    padding: 0 4px;
+    background: white;
+  }
+}
+.guest-identity strong + strong {
+  border-left: 1px solid #abc0b5;
+  padding-left: 10px;
+}
+.first-response {
+  background: #edf4ee;
+  border-radius: 12px;
+}
+.first-response b {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+@media (max-height: 540px) and (max-width: 759px) {
+  .guest-intro {
+    display: none;
+  }
+}
+@media (min-width: 760px) {
+  .guest-chat {
+    display: grid;
+    grid-template-columns: 34% minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 22px 30px;
+    max-height: 900px;
+  }
+  .guest-chat .chat-top {
+    grid-column: 1/-1;
+    background: transparent;
+    padding: 4px 0 18px;
+  }
+  .guest-intro {
+    padding: 0;
+    overflow: auto;
+  }
+  .guest-intro .greeting {
+    display: block;
+    padding: 28px 0 0;
+  }
+  .guest-intro .greeting > div {
+    padding: 0 24px;
+  }
+  .guest-intro h1 {
+    font-size: clamp(32px, 4vw, 44px);
+  }
+  .guest-intro p {
+    font-size: 16px;
+  }
+  .guest-intro .greeting .art {
+    width: 100%;
+    max-width: none;
+    margin-top: 12px;
+  }
+  .guest-intro .suggestions {
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 14px;
+  }
+  .guest-intro .suggestions button {
+    background: white;
+    font-size: 14px;
+  }
+  .guest-messages {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    background: white;
+  }
+  .guest-messages .thread {
+    padding: 20px;
+  }
+  .thread .turn:first-child {
+    margin-top: 0;
+  }
 }
 .chat-top,
 .write,
@@ -483,30 +590,48 @@ a.whatsapp {
 }
 .chat-top {
   padding: 14px 16px;
-  background: var(--ink);
-  color: white;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.guest-identity {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  font-size: 19px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.guest-identity strong {
+  font-weight: 750;
+}
+.guest-identity strong:first-child {
+  color: var(--ink);
+  white-space: nowrap;
 }
 .chat-top small {
   display: block;
-  font-size: 12px;
-  color: #dfede7;
+  width: 100%;
+  font-size: 13px;
+  color: #486558;
   margin-top: 3px;
 }
 .chat-top button {
+  flex: none;
   margin-left: auto;
   width: 44px;
   height: 44px;
 }
-.chat-top .bell,
-.write button {
+.chat-top .bell {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   flex: none;
   border-radius: 50%;
-  background: #ffe6bb;
-  color: var(--ink);
+  background: var(--ink);
+  color: white;
 }
 .thread {
   min-height: 0;
@@ -527,28 +652,43 @@ a.whatsapp {
   vertical-align: middle;
   color: #24704e;
 }
-.turn {
-  margin-top: 20px;
+.turn,
+.finished {
+  margin-top: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
 }
 .incoming,
 .outgoing {
-  width: fit-content;
-  max-width: 84%;
-  padding: 11px 14px;
-  line-height: 1.4;
-  white-space: pre-wrap;
+  padding: 14px 16px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
-  box-shadow: 0 1px 2px #193d3515;
+  white-space: pre-wrap;
 }
-.incoming {
-  background: white;
-  border-radius: 4px 17px 17px 17px;
-  margin-top: 8px;
-}
-.greeting strong {
+.turn b {
   display: block;
-  font: 600 25px var(--serif);
-  margin: 4px 0;
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #566459;
+}
+.turn .incoming {
+  background: #edf4ee;
+}
+.turn .incoming b {
+  color: #1d6247;
+}
+.greeting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8eddb;
+  border-radius: 16px;
+  padding-right: 0;
+}
+.greeting .art {
+  max-width: 130px;
 }
 .incoming button,
 .reply-context button {
@@ -556,15 +696,9 @@ a.whatsapp {
   text-decoration: underline;
   flex: none;
 }
-.outgoing {
-  margin: 8px 0 0 auto;
-  background: #d6ecde;
-  border-radius: 17px 4px 17px 17px;
-}
 .outgoing small {
   display: block;
-  text-align: right;
-  font-size: 11px;
+  font-size: 12px;
   color: #486558;
   margin-top: 3px;
 }
@@ -592,7 +726,7 @@ a.whatsapp {
 }
 .suggestions button {
   border: 1px solid #c7dace;
-  border-radius: 24px;
+  border-radius: 9px;
   padding: 0 13px;
   min-height: 40px;
   font-size: 13px;
@@ -615,13 +749,18 @@ a.whatsapp {
   min-height: 46px;
   max-height: 100px;
   resize: none;
-  border-radius: 22px;
+  border-radius: 10px;
+  margin: 0;
   line-height: 22px;
   padding: 11px 15px;
   font-size: 16px;
   min-width: 0;
 }
 .write button {
+  min-height: 46px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 10px;
   background: var(--ink);
   color: white;
 }

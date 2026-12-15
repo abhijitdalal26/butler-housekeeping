@@ -420,102 +420,24 @@ export function Guest() {
         <span className="bell">
           <ConciergeBell />
         </span>
-        <div>
-          <strong>Butler · Housekeeping</strong>
-          <small>The Grand Hotel · Room {room.number}</small>
+        <div className="guest-identity">
+          <strong>Room {room.number}</strong>
+          {room.guestName && <strong>{room.guestName}</strong>}
+          <small>Butler · Housekeeping</small>
         </div>
         <button aria-label="Refresh" onClick={refresh}>
           <RefreshCw />
         </button>
       </div>
-      <div
-        className="thread"
-        role="log"
-        aria-label="Guest conversation"
-        ref={log}
-      >
-        <div className="incoming greeting">
-          <strong>
-            {room.guestName ? "Welcome, " + room.guestName + "!" : "Welcome!"}
-          </strong>
-          How can we help with your room today?
-        </div>
-        {events.map(({ r, done }) =>
-          done ? (
-            <div key={"done-" + r.id} className="incoming finished">
-              <small>{r.message}</small>
-              <CircleCheck /> Housekeeping completed your request.
-            </div>
-          ) : (
-            <div key={r.id} className="turn">
-              <div className="outgoing">
-                {r.message}
-                <small>{r.time}</small>
-              </div>
-              {r.question && (
-                <div className="incoming">
-                  {r.question}
-                  {r.canReply && (
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        select(r.id);
-                        input.current?.focus();
-                      }}
-                    >
-                      Reply
-                    </button>
-                  )}
-                </div>
-              )}
-              {r.reply && <div className="outgoing">{r.reply}</div>}
-              {!r.canReply && (!r.completedAt || r.status !== "Completed") && (
-                <div className="incoming">
-                  {r.status
-                    .split(" · ")
-                    .filter((s) => !r.completedAt || s !== "Completed")
-                    .map((s) => replies[s] || s)
-                    .join(" ")}
-                </div>
-              )}
-            </div>
-          ),
-        )}
-        {unsynced
-          .filter((o) => !o.reply)
-          .map((o) => (
-            <div key={o.id} className="turn">
-              <div className="outgoing">
-                {o.message}
-                <small>{o.saved ? "Sent" : "Sending…"}</small>
-              </div>
-              {o.saved && <div className="incoming">{replies.Processing}</div>}
-            </div>
-          ))}
-      </div>
-      <form
-        className="guest-compose"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        {failure && (
-          <div role="alert">Updates paused. Retrying automatically.</div>
-        )}
-        {error && <div role="alert">{error}</div>}
-        {question ? (
-          <div className="reply-context">
-            <span>Replying to “{question.message}”</span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => select(undefined)}
-            >
-              New request
-            </button>
+      <aside className="guest-intro">
+        <div className="greeting">
+          <div>
+            <h1>How can we help?</h1>
+            <p>Welcome to The Grand Hotel.</p>
           </div>
-        ) : (
+          <span className="art art3" aria-hidden="true" />
+        </div>
+        {!question && (
           <div className="suggestions">
             {[
               "Extra towels",
@@ -545,38 +467,144 @@ export function Guest() {
             ))}
           </div>
         )}
-        <div className="write">
-          <textarea
-            ref={input}
-            rows={1}
-            aria-label={question ? "Your reply" : "Message housekeeping"}
-            placeholder={
-              question ? "Type your reply…" : "Message housekeeping…"
-            }
-            maxLength={800}
-            value={draft}
-            readOnly={busy}
-            onChange={(e) => change(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <button
-            aria-label={question ? "Send reply" : "Send request"}
-            disabled={busy || !draft.trim()}
-          >
-            <Send />
-          </button>
+      </aside>
+      <section className="guest-messages" aria-label="Housekeeping messages">
+        <div
+          className="thread"
+          role="log"
+          aria-label="Guest conversation"
+          ref={log}
+        >
+          {!events.length && !unsynced.length && (
+            <div className="incoming first-response">
+              <b>Housekeeping</b>Send us a request or choose a suggestion. We’ll
+              share updates here.
+            </div>
+          )}
+          {events.map(({ r, done }) =>
+            done ? (
+              <div key={"done-" + r.id} className="incoming finished">
+                <small>{r.message}</small>
+                <CircleCheck /> Housekeeping completed your request.
+              </div>
+            ) : (
+              <div key={r.id} className="turn">
+                <div className="outgoing">
+                  <b>You</b>
+                  {r.message}
+                  <small>{r.time}</small>
+                </div>
+                {r.question && (
+                  <div className="incoming">
+                    <b>Housekeeping</b>
+                    {r.question}
+                    {r.canReply && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          select(r.id);
+                          input.current?.focus();
+                        }}
+                      >
+                        Reply
+                      </button>
+                    )}
+                  </div>
+                )}
+                {r.reply && (
+                  <div className="outgoing">
+                    <b>You</b>
+                    {r.reply}
+                  </div>
+                )}
+                {!r.canReply &&
+                  (!r.completedAt || r.status !== "Completed") && (
+                    <div className="incoming">
+                      <b>Housekeeping</b>
+                      {r.status
+                        .split(" · ")
+                        .filter((s) => !r.completedAt || s !== "Completed")
+                        .map((s) => replies[s] || s)
+                        .join(" ")}
+                    </div>
+                  )}
+              </div>
+            ),
+          )}
+          {unsynced
+            .filter((o) => !o.reply)
+            .map((o) => (
+              <div key={o.id} className="turn">
+                <div className="outgoing">
+                  <b>You</b>
+                  {o.message}
+                  <small>{o.saved ? "Sent" : "Sending…"}</small>
+                </div>
+                {o.saved && (
+                  <div className="incoming">
+                    <b>Housekeeping</b>
+                    {replies.Processing}
+                  </div>
+                )}
+              </div>
+            ))}
         </div>
-        <small>Shared demo · Use fictional requests only</small>
-      </form>
+        <form
+          className="guest-compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          {failure && (
+            <div role="alert">Updates paused. Retrying automatically.</div>
+          )}
+          {error && <div role="alert">{error}</div>}
+          {question ? (
+            <div className="reply-context">
+              <span>Replying to “{question.message}”</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => select(undefined)}
+              >
+                New request
+              </button>
+            </div>
+          ) : null}
+          <div className="write">
+            <textarea
+              ref={input}
+              rows={1}
+              aria-label={question ? "Your reply" : "Message housekeeping"}
+              placeholder={
+                question ? "Type your reply…" : "Message housekeeping…"
+              }
+              maxLength={800}
+              value={draft}
+              readOnly={busy}
+              onChange={(e) => change(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            <button
+              aria-label={question ? "Send reply" : "Send request"}
+              disabled={busy || !draft.trim()}
+            >
+              <Send /> Send
+            </button>
+          </div>
+          <small>Shared demo · Use fictional requests only</small>
+        </form>
+      </section>
     </main>
   );
 }
