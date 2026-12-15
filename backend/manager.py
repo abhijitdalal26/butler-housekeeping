@@ -46,7 +46,7 @@ Return only JSON with every key. Example for which dirty rooms have arrivals tod
 {"topic":"rooms","room":null,"status":"dirty","arrivals":true,"cleaner":null,"yesterday":false,"today":false,"unresolved":false}
 topic: summary for overview, rooms for status/counts/arrivals, tasks for open jobs or room details,
 workload for comparing cleaners or who is least busy, completed for finished jobs today or yesterday,
-review for reviews and pending approvals. Use unsupported for changes, unrelated requests,
+review for reviews and pending approvals. For requests to clean a room or clean all rooms, choose rooms with status dirty and the requested room number or null. Never claim work is complete. Use unsupported for marking work done, other changes, unrelated requests,
 private details, or other dates. room is an integer or null. status is dirty, occupied, ready or null.
 arrivals is true only to restrict to today's arrivals. cleaner is a requested name or null.
 Use requests for guest request history, original wording, lists, unresolved guest messages and what guests asked for in a room.
@@ -66,9 +66,44 @@ def classify(chat: Chat) -> Report:
     return Report.model_validate(raw)
 
 
+def readable_list(values):
+    if len(values) < 3:
+        return " and ".join(values)
+    return ", ".join(values[:-1]) + ", and " + values[-1]
+
+
+def room_list(numbers):
+    return ("Room " if len(numbers) == 1 else "Rooms ") + readable_list(
+        [str(n) for n in sorted(numbers)]
+    )
+
+
+def count_label(n, noun):
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
+def cleaning_targets(q: Report, board: dict):
+    # Buttons refer to pending work from this snapshot, never IDs supplied by the model.
+    if (
+        q.topic not in ("summary", "rooms", "tasks")
+        or q.status not in (None, "dirty")
+        or q.cleaner
+    ):
+        return []
+    return [
+        {"room": r["number"], "task": t["id"], "version": r["version"]}
+        for r in board["rooms"]
+        if r["status"] == "dirty"
+        and (q.room is None or r["number"] == q.room)
+        and (not q.arrivals or r["arrival"])
+        for t in r["tasks"]
+        if t["kind"] == "turnover" and not t["started"] and not t["priority"]
+    ]
+
+
 def answer(q: Report, board: dict, jobs: list) -> str:
     if q.topic == "unsupported":
-        return "I can only read housekeeping data. Ask about rooms, arrivals, workloads, open jobs, completed jobs, guest requests or reviews."
+        return "I can help with housekeeping questions. Try asking which rooms need cleaning or who has the fewest open jobs. Please use the dashboard to make changes."
     rooms = [
         r
         for r in board["rooms"]
@@ -100,9 +135,22 @@ def answer(q: Report, board: dict, jobs: list) -> str:
         ]
         if len(matches) > 10:
             lines.append("See Completed job history for the full list.")
-        return "\n".join([f"{len(matches)} completed {when} (hotel time).", *lines])
+        if not matches:
+            return f"I couldn't find any matching jobs completed {when}."
+        return "\n".join(
+            [
+                f"I found {count_label(len(matches), 'job')} completed {when} (hotel time).",
+                *lines,
+            ]
+        )
     if not rooms:
-        return "No rooms match those filters."
+        if q.room is None and q.status == "dirty":
+            return (
+                "No rooms with arrivals today need cleaning."
+                if q.arrivals
+                else "No rooms are marked dirty right now."
+            )
+        return "I couldn't find any rooms matching that request."
     tasks = [
         (r["number"], t)
         for r in rooms
@@ -116,20 +164,38 @@ def answer(q: Report, board: dict, jobs: list) -> str:
             for i, name in names.items()
             if i in owners
         )
-        return "Open jobs, lightest workload first\n" + "\n".join(
-            f"{name} · {n} open" for n, name in counts
+        lightest = counts[0][0]
+        tied = [name for n, name in counts if n == lightest]
+        if len(tied) == len(counts) and len(tied) > 1:
+            intro = (
+                f"{readable_list(tied)} each have {count_label(lightest, 'open job')}."
+            )
+        elif len(tied) > 1:
+            intro = f"{readable_list(tied)} are tied for the lightest workload with {count_label(lightest, 'open job')} each."
+        else:
+            intro = f"{tied[0]} has {count_label(lightest, 'open job')} right now."
+            if len(counts) > 1:
+                intro += " That's the lightest workload on the team."
+        if len(tied) == len(counts):
+            return intro
+        return (
+            intro
+            + "\n"
+            + "\n".join(f"{name} · {count_label(n, 'open job')}" for n, name in counts)
         )
     if q.topic == "review":
-
-        def queue(key):
-            return (
-                ", ".join(
-                    str(item["room"]) for item in board[key] if item["room"] in numbers
-                )
-                or "none"
-            )
-
-        return f"Staff review · {queue('reviews')}\nManager decisions · {queue('approvals')}"
+        lines = []
+        for key, action in (
+            ("reviews", "staff review"),
+            ("approvals", "a manager’s decision"),
+        ):
+            pending = {item["room"] for item in board[key] if item["room"] in numbers}
+            if pending:
+                verb = "needs" if len(pending) == 1 else "need"
+                lines.append(f"{room_list(pending)} {verb} {action}.")
+        return (
+            "\n".join(lines) or "There’s nothing waiting for review or approval here."
+        )
     if q.topic == "tasks" or q.cleaner:
         lines = [
             f"Room {n} · {t['description']} · {names.get(t['cleaner'], 'Unassigned')} ({'in progress' if t['started'] else 'pending'})"
@@ -141,24 +207,60 @@ def answer(q: Report, board: dict, jobs: list) -> str:
             room = rooms[0]
             lines.insert(0, f"Room {room['number']} is {room['status']}.")
             lines.extend("Note · " + note for note in room["notes"])
-        return "\n".join([f"{open_count}.", *lines])
-    lines = []
-    for state in ("dirty", "occupied", "ready"):
-        group = [str(r["number"]) for r in rooms if r["status"] == state]
-        if group or q.topic == "summary":
-            lines.append(
-                f"{state.title()} ({len(group)}) · " + (", ".join(group) or "none")
-            )
-    if q.arrivals:
-        lines.insert(
-            0,
-            "1 room with an arrival today"
-            if len(rooms) == 1
-            else f"{len(rooms)} rooms with arrivals today",
+        intro = (
+            f"I found {open_count}."
+            if tasks
+            else "There are no matching open jobs right now."
         )
-    if q.topic == "summary":
+        return "\n".join([intro, *lines])
+    lines = []
+    if q.arrivals:
         lines.append(
-            f"{open_count} · {len(board['reviews'])} for review · {len(board['approvals'])} awaiting approval"
+            f"I found {count_label(len(rooms), 'room')} with {'an arrival' if len(rooms) == 1 else 'arrivals'} today."
+        )
+    for state in ("dirty", "occupied", "ready"):
+        group = [r["number"] for r in rooms if r["status"] == state]
+        if not group:
+            continue
+        verb = "is" if len(group) == 1 else "are"
+        if state == "dirty":
+            verb = "needs" if len(group) == 1 else "need"
+            lines.append(f"{room_list(group)} {verb} cleaning.")
+            pending = {item["room"] for item in cleaning_targets(q, board)}
+            priority = [
+                r["number"] for r in rooms if r["number"] in pending and r["arrival"]
+            ]
+            active = [
+                n
+                for n, t in tasks
+                if n in group and t["kind"] == "turnover" and t["started"]
+            ]
+            flagged = [
+                n for n, t in tasks if n in group and t["priority"] and not t["started"]
+            ]
+            if active:
+                lines.append(f"Cleaning is already underway in {room_list(active)}.")
+            if flagged:
+                lines.append(
+                    f"{room_list(flagged)} {'is' if len(flagged) == 1 else 'are'} already on the priority list."
+                )
+            if priority and not q.arrivals:
+                reason = (
+                    "has a guest arriving"
+                    if len(priority) == 1
+                    else "have guests arriving"
+                )
+                lines.append(
+                    f"{room_list(priority)} {reason} today, so I’d prioritize {'it' if len(priority) == 1 else 'them'}."
+                )
+        else:
+            detail = "ready for check-in" if state == "ready" else "occupied"
+            lines.append(f"{room_list(group)} {verb} {detail}.")
+    if q.topic == "summary":
+        review = sum(item["room"] in numbers for item in board["reviews"])
+        approvals = sum(item["room"] in numbers for item in board["approvals"])
+        lines.append(
+            f"The team has {open_count}, {count_label(review, 'request')} for review and {count_label(approvals, 'pending approval')}."
         )
     return "\n".join(lines)
 
@@ -178,13 +280,13 @@ TOPICS = {
 def request_answer(q: Report, records: list) -> str:
     if q.unresolved:
         records = [r for r in records if "Resolved" not in r["states"]]
-    when = "yesterday" if q.yesterday else "today" if q.today else "all dates"
-    scope = f"Room {q.room}" if q.room is not None else "All rooms"
-    label = "request" if len(records) == 1 else "requests"
-    if q.unresolved:
-        label = "unresolved " + label
-    lines = [f"{scope} · {when} · {len(records)} {label} (all sources)"]
-    if q.topic == "frequent" and records:
+    when = " yesterday" if q.yesterday else " today" if q.today else " across all dates"
+    scope = f" for room {q.room}" if q.room is not None else ""
+    noun = "unresolved request" if q.unresolved else "request"
+    if not records:
+        return f"I couldn't find any {noun}s{scope}{when}."
+    lines = [f"I found {count_label(len(records), noun)}{scope}{when}."]
+    if q.topic == "frequent":
         counts = Counter(
             name
             for r in records
@@ -192,11 +294,13 @@ def request_answer(q: Report, records: list) -> str:
             if re.search(pattern, r["reply"] or r["message"], re.IGNORECASE)
         )
         lines.append(
-            "Common topics by keyword (once per message, topics can overlap)"
+            "Here’s how often each topic came up. A message can mention several topics."
             if counts
-            else "No tracked keywords found."
+            else "I couldn’t match any of the topics I track."
         )
-        lines.extend(f"{name} · {n}" for name, n in counts.most_common())
+        lines.extend(
+            f"{name} · {count_label(n, 'message')}" for name, n in counts.most_common()
+        )
     else:
         for r in records[:10]:
             stay = "current stay" if r["current"] else "past stay"

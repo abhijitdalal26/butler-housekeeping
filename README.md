@@ -81,18 +81,18 @@ For Vercel, deploy from the repository root with the same server-side environmen
 
 ## How the dashboard is laid out
 
-The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. The room board opens immediately. Choose **Views** in the header for Supervisor, Cleaner, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
+The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. The room board opens immediately. Choose **Roles** in the header for Supervisor, Cleaner, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
 
 The board is organized around the decisions staff make during a shift.
 
 - **Find work.** Search by room number, room type or cleaner. The review and manager decision banners appear when something needs attention.
-- **See priorities.** On desktop, Dirty, Occupied and Ready appear side by side. On a phone, they stack vertically. Tap a status and its count to jump to that group. Rooms marked **Arrival today** appear first within their group.
+- **See priorities.** On desktop, Dirty, Occupied and Ready appear side by side. On a phone, managers select a status to show one group at a time. Search checks all three groups. Reception and Supervisor can jump to each group. Rooms marked **Arrival today** appear first within their group.
 - **Act on a room.** A dirty room shows its cleaner and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
 - **Stay in sync.** Visible boards refresh every 15 seconds. If a colleague changes a room while a form is open, check the latest version before trying again.
 
 ### Ask Butler
 
-On the manager board, open **Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. Use the board controls to make changes.
+On the manager board, open **Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. When a reply includes pending turnover work, **Clean 103 next** prioritizes one job and **Prioritize all** applies to the listed jobs. Each click updates the cleaner queues directly. The server checks room versions and preserves existing assignments. The room stays Dirty until cleaning is marked complete. Buttons disappear for work already started or prioritized. Other changes use the board controls.
 
 The [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two prior questions to the configured AI provider through `POST /api/manager/chat`. The [report code](backend/manager.py) validates the model’s choice of report and calculates the answer from hotel records. The model never receives a board dump or executes database queries. The conversation stays in the tab until cleared or refreshed. Only usage timestamps are persisted for chat limits. The public demo allows anyone to select the manager role, so use fictional questions only.
 
@@ -135,8 +135,8 @@ Each entry shows the room, task, start time and duration when available, finish 
 
 ### A stay from check-in to checkout
 
-1. **Reception checks in a guest.** Choose a Ready room, select **Check in** and confirm. A unique link and QR code appear. The demo does not collect names or contact details. For an existing stay, select **Guest link** in Reception.
-2. **Reception shares access.** Scan the QR code or use **Copy link**. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
+1. **Reception checks in a guest.** Choose a Ready room, select **Check in**, enter a fictional first name and confirm. The name appears on the welcome panel and guest page. The QR code contains only the stay link. The demo does not collect phone numbers or email addresses. For an existing stay, select **Guest link** in Reception.
+2. **Reception shares access.** Scan the QR code, use **Copy link** or select **Share on WhatsApp** to open a personalized draft. Choose the recipient, check the name and room, then send manually. The draft includes the private stay link. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
 4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Start task**, then **Done** after delivery. The room stays occupied.
 5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **Assigned** through **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
@@ -144,11 +144,11 @@ Each entry shows the room, task, start time and duration when available, finish 
 
 ### Trying the demo without a phone
 
-Choose **Views → Guest** and select an occupied room. To try the AI directly on the board, choose **Log Guest Request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
+Choose **Roles → Guest** and select an occupied room. To try the AI directly on the board, choose **Log Guest Request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
 
 ### Why the board comes first
 
-Staff can inspect rooms, assign a cleaner, mark cleaning complete and check out guests without switching views. Guest access needs only a stay link. The demo omits contact management and outbound messaging. Staff-entered references like “the usual” go directly to review. Guests using a stay link get one chance to clarify. It also rejects vague hours and split deliveries whose timing could be lost. Staff can read the original text and resolve the request manually.
+Staff can inspect rooms, assign a cleaner, mark cleaning complete and check out guests without switching views. Guest access needs only a stay link. The demo omits contact management and automatic outbound messaging. Reception and managers can see the active guest name. Checkout deletes it from the stay table. Anyone can select a staff role in the public demo, so use fictional names only. Staff-entered references like “the usual” go directly to review. Guests using a stay link get one chance to clarify. It also rejects vague hours and split deliveries whose timing could be lost. Staff can read the original text and resolve the request manually.
 
 ### How automatic assignment works
 

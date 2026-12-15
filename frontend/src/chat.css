@@ -138,3 +138,33 @@
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
+
+.clean-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.clean-actions p {
+  width: 100%;
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+.reply .clean-actions button {
+  margin: 0;
+  padding: 7px 12px;
+  min-height: 44px;
+  border-radius: 10px;
+  text-decoration: none;
+  background: #ebf5ee;
+}
+.reply .clean-actions .bulk {
+  color: white;
+  background: var(--ink);
+}
+.priority-label {
+  display: block;
+  font-size: 13px;
+  color: #884211;
+  margin: 6px 0;
+}

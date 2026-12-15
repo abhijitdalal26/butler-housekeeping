@@ -139,7 +139,12 @@ export function Tasks({
         (t) => Boolean(t.started) === (tab === "In progress"),
       ),
     }))
-    .filter((r) => r.tasks.length);
+    .filter((r) => r.tasks.length)
+    .sort(
+      (a, b) =>
+        Number(b.tasks.some((t) => t.priority)) -
+        Number(a.tasks.some((t) => t.priority)),
+    );
   return (
     <div className="narrow shift">
       <a className="back" href="/cleaner">
@@ -192,6 +197,9 @@ export function Tasks({
                   </span>
                 )}
               </div>
+              {r.tasks.some((t) => t.priority) && (
+                <strong className="priority-label">Priority cleaning</strong>
+              )}
               {r.notes.map((n, i) => (
                 <p key={i} className="instructions">
                   <StickyNote /> {n}
@@ -315,7 +323,7 @@ function Clarify({
 
 export function Guest() {
   const [room, setRoom] = useState<
-    Pick<Room, "number" | "category"> & {
+    Pick<Room, "number" | "category" | "guestName"> & {
       history: GuestRecord[];
     }
   >();
@@ -412,6 +420,9 @@ export function Guest() {
                 <span>
                   Room {room.number} · {room.category}
                 </span>
+                {room.guestName && (
+                  <p className="stay-name">Welcome, {room.guestName}!</p>
+                )}
                 <h1>
                   {pending.length
                     ? "One quick question"

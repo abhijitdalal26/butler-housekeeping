@@ -1042,3 +1042,21 @@ blockquote {
   height: 13px;
   color: inherit;
 }
+
+.status-tabs {
+  gap: 4px;
+}
+.status-tabs button {
+  flex: 1 0 auto;
+  border-radius: 10px;
+  color: var(--color);
+  font-weight: 600;
+  gap: 4px;
+}
+.status-tabs button[aria-pressed="true"] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1.5px var(--color);
+}
+.status-tabs + .grid section {
+  padding-top: 12px;
+}

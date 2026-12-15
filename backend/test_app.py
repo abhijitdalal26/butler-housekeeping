@@ -649,7 +649,10 @@ def test_chat_manager_only_and_no_guest_data(client, monkeypatch):
     monkeypatch.setattr(ai, "structured", classify)
     before = client.get("/api/board").json()
     result = client.post(url, json=data)
-    assert result.json()["answer"] == "Dirty (3) · 103, 106, 108"
+    assert (
+        result.json()["answer"]
+        == "Rooms 103, 106, and 108 need cleaning.\nRooms 103 and 106 have guests arriving today, so I’d prioritize them."
+    )
     assert before == client.get("/api/board").json()
     assert "guestLink" not in result.text
 
@@ -676,11 +679,11 @@ def test_chat_answers_and_limits(client, monkeypatch):
     assert "110" in ask("review")
     assert "Extra towels" in ask("tasks", room=104)
     assert "1 room with an arrival today" in ask("rooms", arrivals=True, status="ready")
-    assert "only read" in ask("unsupported")
+    assert "I can help" in ask("unsupported")
     task = room(client, 104)["tasks"][0]
     assert client.post(f"/api/tasks/{task['id']}/complete").is_success
     assert "Extra towels" in ask("completed")
-    assert "0 completed" in ask("completed", yesterday=True)
+    assert "find any" in ask("completed", yesterday=True)
     monkeypatch.setenv("CHAT_DAILY_LIMIT", "7")
     assert client.post(url, json={"question": "Another?"}).status_code == 429
     assert client.get("/api/board").is_success
@@ -750,7 +753,7 @@ def test_request_reports(client, monkeypatch):
 
     assert "Could you bring extra towels?" in ask(room=104)
     assert "3 requests" in ask(today=True)
-    assert "0 requests" in ask(yesterday=True)
+    assert "find any" in ask(yesterday=True)
     result = ask(unresolved=True)
     assert "Room 105" not in result and "Room 110" in result and "Room 104" in result
     assert "Towels" in ask(topic="frequent")
@@ -906,3 +909,91 @@ def test_task_badges(client, monkeypatch):
         json={"tasks": ["Fresh towels"]},
     ).is_success
     check("staff", "auto")
+
+
+def test_name_is_scoped_to_current_stay(client):
+    desk = identity(client, "reception")
+    url = "/api/rooms/102/demo-checkin"
+    for name in ("   ", "x" * 61, "Asha\nOther"):
+        assert (
+            client.post(url, headers=desk, json={"guestName": name}).status_code == 422
+        )
+    assert client.post(url, headers=desk, json={"guestName": "  Asha  "}).is_success
+    info = room(client, 102)
+    assert info["guestName"] == "Asha" and "Asha" not in info["guestLink"]
+    stay = info["guestLink"].split("#")[1]
+    assert "Asha" in client.get("/api/board", headers=desk).text
+    for role in ("supervisor", "cleaner?cleaner=1"):
+        assert (
+            "Asha" not in client.get("/api/board", headers=identity(client, role)).text
+        )
+    assert (
+        client.get("/api/guest", headers={"X-Stay": stay}).json()["guestName"] == "Asha"
+    )
+    other = room(client)["guestLink"].split("#")[1]
+    assert "Asha" not in client.get("/api/guest", headers={"X-Stay": other}).text
+    assert client.post("/api/rooms/102/checkout").is_success
+    with main.Session(db.engine) as s:
+        assert s.get(db.StayInfo, stay) is None
+    assert client.get("/api/guest", headers={"X-Stay": stay}).status_code == 410
+    task = room(client, 102)["tasks"][0]
+    assert client.post(f"/api/tasks/{task['id']}/complete").is_success
+    assert client.post(url, json={"guestName": "Meera"}).is_success
+    assert room(client, 102)["guestName"] == "Meera"
+    assert "Asha" not in client.get("/api/board").text
+
+
+def test_dispatch_pending_cleaning(client, monkeypatch):
+    def ask(**filters):
+        monkeypatch.setattr(
+            ai,
+            "structured",
+            lambda *_: {"topic": "rooms", "status": "dirty", **filters},
+        )
+        return client.post(
+            "/api/manager/chat", json={"question": "Which rooms need cleaning?"}
+        ).json()["targets"]
+
+    url = "/api/manager/dispatch"
+    targets = ask()
+    assert sorted(t["room"] for t in targets) == [103, 106, 108]
+    assert ask(room=101) == []
+    assert ask(topic="unsupported") == []
+    assert len(ask(arrivals=True)) == 2
+    first = ask(room=103)
+    assert len(first) == 1
+    for role in ("reception", "supervisor", "cleaner?cleaner=1"):
+        assert (
+            client.post(
+                url, headers=identity(client, role), json={"targets": first}
+            ).status_code
+            == 403
+        )
+    assert client.post(url, json={"targets": first}).is_success
+    assert client.post(url, json={"targets": first}).status_code == 409
+    r = room(client, 103)
+    assert r["status"] == "dirty" and len(r["tasks"]) == 1 and r["tasks"][0]["priority"]
+    remaining = ask()
+    assert len(remaining) == 2
+    assert client.post(url, json={"targets": remaining}).is_success
+    assert ask() == []
+    assert client.get("/api/history").json()["jobs"] == []
+    assert client.post(f"/api/tasks/{first[0]['task']}/complete").is_success
+    assert room(client, 103)["status"] == "ready"
+
+
+def test_dispatch_rejects_stale_batch_and_guest_tasks(client):
+    def target(n):
+        r = room(client, n)
+        return {"room": n, "task": r["tasks"][0]["id"], "version": r["version"]}
+
+    url = "/api/manager/dispatch"
+    a, b = target(103), target(108)
+    assert client.post(f"/api/tasks/{b['task']}/start").is_success
+    for bad in (b, target(108), target(104), a):
+        assert client.post(url, json={"targets": [a, bad]}).status_code == 409
+        assert not room(client, 103)["tasks"][0]["priority"]
+    with main.Session(db.engine) as s, s.begin():
+        s.get(db.Task, a["task"]).cleaner = None
+    assert client.post(url, json={"targets": [a]}).is_success
+    assert room(client, 103)["tasks"][0]["cleaner"]

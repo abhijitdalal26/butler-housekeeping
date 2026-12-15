@@ -93,6 +93,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
     (r) => r.number === guest?.number && r.version === guest.version,
   );
   const id = useRef("");
+  const [guestName, setGuestName] = useState("");
   const [message, setMessage] = useState("");
   const [tasks, setTasks] = useState("");
   const [notes, setNotes] = useState("");
@@ -107,7 +108,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   if (p.type === "views")
     return (
       <>
-        {title("Demo views")}
+        {title("Choose a role")}
         <Workspaces choose={() => open({ type: "links" })} />
       </>
     );
@@ -482,30 +483,49 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         <p>
           {r.category} · Ready {r.arrival && "· Arrival today"}
         </p>
-        <p>Start a new stay and create a guest link for this room?</p>
-        <div className="check-actions">
-          <button className="action" onClick={() => open(null)}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            onClick={() =>
-              run(
-                "rooms/" + n + "/demo-checkin?version=" + r.version,
-                undefined,
-                "Room " + n + " checked in",
-              )
-            }
-          >
-            Confirm check-in
-          </button>
-        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!guestName.trim()) return;
+            run(
+              "rooms/" + n + "/demo-checkin?version=" + r.version,
+              { guestName: guestName.trim() },
+              "Room " + n + " checked in",
+            );
+          }}
+        >
+          <label>
+            Guest name
+            <input
+              required
+              autoComplete="off"
+              maxLength={60}
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              placeholder="e.g. Asha"
+              aria-describedby="name-hint"
+            />
+          </label>
+          <p id="name-hint">
+            Use a fictional first name for this public demo. It appears in the
+            welcome message.
+          </p>
+          <div className="check-actions">
+            <button type="button" className="action" onClick={() => open(null)}>
+              Cancel
+            </button>
+            <button className="primary" disabled={!guestName.trim()}>
+              Confirm check-in
+            </button>
+          </div>
+        </form>
       </>
     );
   if (p.type === "checkout")
     return (
       <>
         {title("Check out room " + n + "?")}
+        {r.guestName && <p className="stay-name">Guest · {r.guestName}</p>}
         {!!r.outstanding && (
           <p className="warning">
             Unfinished guest items · {r.outstanding}. Check with housekeeping

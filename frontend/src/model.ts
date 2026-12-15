@@ -3,6 +3,7 @@ export type TaskOrigin = {
   assignment: "auto" | "reassigned" | "manual" | null;
 };
 export type Task = {
+  priority: boolean;
   origin?: TaskOrigin;
   id: number;
   started: string | null;
@@ -19,6 +20,7 @@ export type Room = {
     time: string;
   }[];
   guestLink?: string;
+  guestName?: string;
   outstanding?: number;
   number: number;
   category: string;

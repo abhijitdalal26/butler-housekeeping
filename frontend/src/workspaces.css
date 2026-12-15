@@ -524,3 +524,21 @@ a {
   color: #496158;
   margin: 8px 0;
 }
+
+.stay-name {
+  display: block;
+  margin: 12px 0 4px;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+a.whatsapp {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  background: #ebf5ee;
+  color: #19563d;
+  text-decoration: none;
+  margin-bottom: 12px;
+}

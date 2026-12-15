@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Send, X } from "lucide-react";
-import { api } from "./model";
+import { api, type Board } from "./model";
 import "./chat.css";
 
+type Target = { room: number; task: number; version: number };
 type Turn = {
+  targets?: Target[];
+  receipts?: string[];
   question: string;
   answer?: string;
   time?: string;
@@ -16,7 +19,27 @@ const examples = [
   "What are guests requesting most frequently?",
 ];
 
-export function ManagerChat() {
+export function ManagerChat({
+  board,
+  refresh,
+}: {
+  board?: Board;
+  refresh: () => Promise<void>;
+}) {
+  function available(target: Target) {
+    const room = board?.rooms.find((r) => r.number === target.room);
+    return (
+      room?.status === "dirty" &&
+      room.version === target.version &&
+      room.tasks.some(
+        (t) =>
+          t.id === target.task &&
+          t.kind === "turnover" &&
+          !t.priority &&
+          !t.started,
+      )
+    );
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
@@ -37,11 +60,11 @@ export function ManagerChat() {
     const recent = turns.slice(-19);
     setTurns([...recent, { question }]);
     try {
-      const { answer, time } = await api("manager/chat", {
+      const { answer, time, targets } = await api("manager/chat", {
         question,
         previous,
       });
-      setTurns([...recent, { question, answer, time }]);
+      setTurns([...recent, { question, answer, time, targets }]);
     } catch (err) {
       setTurns([
         ...recent,
@@ -54,6 +77,50 @@ export function ManagerChat() {
         },
       ]);
     } finally {
+      setBusy(false);
+    }
+  }
+  async function dispatch(turn: Turn, targets: Target[]) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const {
+        assignments,
+      }: { assignments: { room: number; cleaner: string }[] } = await api(
+        "manager/dispatch",
+        { targets },
+      );
+      const receipt = assignments
+        .map((a) => "Room " + a.room + " is a priority for " + a.cleaner + ".")
+        .join(" ");
+      setTurns((old) =>
+        old.map((t) => ({
+          ...t,
+          targets: t.targets?.filter(
+            (x) => !targets.some((y) => x.task === y.task),
+          ),
+          receipts: t === turn ? [...(t.receipts ?? []), receipt] : t.receipts,
+        })),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Please check the board.";
+      setTurns((old) =>
+        old.map((t) =>
+          t === turn
+            ? {
+                ...t,
+                targets: [],
+                receipts: [
+                  ...(t.receipts ?? []),
+                  message + " Ask again for the latest rooms.",
+                ],
+              }
+            : t,
+        ),
+      );
+    } finally {
+      await refresh();
       setBusy(false);
     }
   }
@@ -106,8 +173,8 @@ export function ManagerChat() {
               <div className="prompts">
                 <strong>What’s happening at the hotel?</strong>
                 <p>
-                  Ask about rooms, arrivals, jobs or approvals. I can read the
-                  board but can’t change it.
+                  Ask about rooms, arrivals, jobs or approvals. You can
+                  prioritize cleaning directly from a reply.
                 </p>
                 {examples.map((q) => (
                   <button key={q} onClick={() => ask(q)}>
@@ -116,27 +183,64 @@ export function ManagerChat() {
                 ))}
               </div>
             )}
-            {turns.map((turn, i) => (
-              <div key={i}>
-                <div className="question">{turn.question}</div>
-                {turn.error ? (
-                  <div className="reply" role="alert">
-                    {turn.error}
-                    <button
-                      disabled={busy}
-                      onClick={() => setText(turn.question)}
-                    >
-                      Edit question
-                    </button>
-                  </div>
-                ) : (
-                  <div className="reply">
-                    {turn.answer ?? "Checking the board…"}
-                    {turn.time && <small>Hotel time · {turn.time}</small>}
-                  </div>
-                )}
-              </div>
-            ))}
+            {turns.map((turn, i) => {
+              const actions =
+                i === turns.length - 1
+                  ? (turn.targets?.filter(available) ?? [])
+                  : [];
+              return (
+                <div key={i}>
+                  <div className="question">{turn.question}</div>
+                  {turn.error ? (
+                    <div className="reply" role="alert">
+                      {turn.error}
+                      <button
+                        disabled={busy}
+                        onClick={() => setText(turn.question)}
+                      >
+                        Edit question
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="reply">
+                      {turn.answer ?? "Checking the board…"}
+                      {!!actions.length && (
+                        <div className="clean-actions">
+                          <p>
+                            Move pending cleaning to the top of each cleaner’s
+                            list.
+                          </p>
+                          {actions.map((target) => (
+                            <button
+                              key={target.task}
+                              disabled={busy}
+                              onClick={() => dispatch(turn, [target])}
+                            >
+                              Clean {target.room} next
+                            </button>
+                          ))}
+                          {actions.length > 1 && (
+                            <button
+                              className="bulk"
+                              disabled={busy}
+                              onClick={() => dispatch(turn, actions)}
+                            >
+                              Prioritize all {actions.length} rooms
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {turn.receipts?.map((receipt, index) => (
+                        <p role="status" key={index}>
+                          {receipt}
+                        </p>
+                      ))}
+                      {turn.time && <small>Hotel time · {turn.time}</small>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <div className="chat-compose">
             <form

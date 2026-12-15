@@ -49,13 +49,20 @@ class Room(Base):
 
 
 class StayInfo(Base):
-    """Legacy stay details are removed on checkout. New stays collect no contact data."""
+    """Optional display name for the active stay. Checkout removes this row."""
 
     __tablename__ = "stay_info"
     stay: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str]
     contact: Mapped[str]
     departure: Mapped[date | None]
+
+
+class CleaningPriority(Base):
+    """One manager priority flag per turnover task."""
+
+    __tablename__ = "cleaning_priority"
+    task: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
 
 
 class WorkStarted(Base):
@@ -212,16 +219,13 @@ class Event(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-def balance(s):
+def balance(s, task_ids=None):
     # Serialize workload reads across rooms. Never change an existing assignment.
     s.execute(text("select pg_advisory_xact_lock(11283)"))
-    pending = list(
-        s.scalars(
-            select(Task)
-            .where(Task.closed == None, Task.cleaner == None)
-            .order_by(Task.id)
-        )
-    )
+    pending_query = select(Task).where(Task.closed.is_(None), Task.cleaner.is_(None))
+    if task_ids is not None:
+        pending_query = pending_query.where(Task.id.in_(task_ids))
+    pending = list(s.scalars(pending_query.order_by(Task.id)))
     if not pending:
         return
     # On ties prefer the cleaner whose most recent task is oldest.

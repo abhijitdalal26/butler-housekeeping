@@ -54,6 +54,17 @@ function App() {
   const [receipt, setReceipt] = useState<Panel | null>(null);
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [selectedStatus, selectStatus] = useState<Room["status"]>("dirty");
+  const [mobile, setMobile] = useState(
+    () => window.matchMedia("(max-width: 790px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 790px)");
+    const update = () => setMobile(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [hidden, hide] = useState<string[]>([]);
   const seq = useRef(0);
   const timer = useRef<number>(0);
@@ -117,6 +128,7 @@ function App() {
           : null,
       );
       if (data.moved) {
+        selectStatus(data.status);
         hide((h) => h.filter((group) => group !== data.status));
         requestAnimationFrame(() => {
           const card = document.getElementById("room-" + data.moved);
@@ -161,7 +173,17 @@ function App() {
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
     ) ?? [];
-  function jump(s: string) {
+  const statusTabs = role === "manager" && mobile && !searching;
+  function jump(s: Room["status"]) {
+    if (statusTabs) {
+      selectStatus(s);
+      requestAnimationFrame(() => {
+        const top = document.getElementById(s);
+        if (top && top.getBoundingClientRect().top < 56)
+          top.scrollIntoView({ block: "start" });
+      });
+      return;
+    }
     hide((h) => h.filter((x) => x !== s));
     requestAnimationFrame(() =>
       document.getElementById(s)?.scrollIntoView({ behavior: "smooth" }),
@@ -199,12 +221,15 @@ function App() {
               disabled={!board}
               onClick={() => open({ type: "views" })}
             >
-              Views <ChevronDown />
+              Roles <ChevronDown />
             </button>
           )}
           {role === "manager" && (
             <>
-              <ManagerChat />
+              <ManagerChat
+                board={stale ? undefined : board}
+                refresh={refresh}
+              />
               <a
                 className="repo-link"
                 href="https://github.com/abhijitdalal26/butler-housekeeping"
@@ -350,9 +375,19 @@ function App() {
               </details>
             )}
             {!searching && (
-              <nav aria-label="Jump to room status">
+              <nav
+                className={statusTabs ? "status-tabs" : undefined}
+                aria-label={
+                  statusTabs ? "Filter rooms by status" : "Jump to room status"
+                }
+              >
                 {groups.map(([s, name]) => (
-                  <button key={s} className={s} onClick={() => jump(s)}>
+                  <button
+                    key={s}
+                    className={s}
+                    aria-pressed={statusTabs ? selectedStatus === s : undefined}
+                    onClick={() => jump(s)}
+                  >
                     {name} <b>{rooms.filter((r) => r.status === s).length}</b>
                   </button>
                 ))}
@@ -362,26 +397,29 @@ function App() {
               {groups.map(([s, name, Icon]) => {
                 const list = rooms.filter((r) => r.status === s);
                 if (searching && !list.length) return null;
-                const collapsed = hidden.includes(s);
+                if (statusTabs && s !== selectedStatus) return null;
+                const collapsed = !statusTabs && hidden.includes(s);
                 return (
-                  <section key={s} id={s} className={s}>
-                    <button
-                      className="group"
-                      aria-expanded={!collapsed}
-                      onClick={() =>
-                        hide(
-                          collapsed
-                            ? hidden.filter((x) => x !== s)
-                            : [...hidden, s],
-                        )
-                      }
-                    >
-                      <Icon />
-                      <h2>{name}</h2>
-                      <b>{list.length}</b>
-                      <div className="space" />
-                      {collapsed ? <ChevronRight /> : <ChevronDown />}
-                    </button>
+                  <section key={s} id={s} className={s} aria-label={name}>
+                    {!statusTabs && (
+                      <button
+                        className="group"
+                        aria-expanded={!collapsed}
+                        onClick={() =>
+                          hide(
+                            collapsed
+                              ? hidden.filter((x) => x !== s)
+                              : [...hidden, s],
+                          )
+                        }
+                      >
+                        <Icon />
+                        <h2>{name}</h2>
+                        <b>{list.length}</b>
+                        <div className="space" />
+                        {collapsed ? <ChevronRight /> : <ChevronDown />}
+                      </button>
+                    )}
                     {!collapsed &&
                       (list.length ? (
                         list.map((r) => (
@@ -472,6 +510,9 @@ function Card({ r, board, open, run, busy }: Props) {
           <Clock3 />
           Arrival today
         </div>
+      )}
+      {t?.priority && (
+        <strong className="priority-label">Priority cleaning</strong>
       )}
       {r.status === "dirty" && t?.started && (
         <small className="progress-label">Cleaning in progress</small>

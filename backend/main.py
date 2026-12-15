@@ -137,7 +137,13 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     "time": req.created.astimezone(db.zone).strftime("%d %b · %H:%M"),
                 }
             )
-        return {"number": r.number, "category": r.category, "history": history}
+        name = s.scalar(select(db.StayInfo.name).where(db.StayInfo.stay == r.stay))
+        return {
+            "number": r.number,
+            "category": r.category,
+            "history": history,
+            **({"guestName": name} if name else {}),
+        }
 
 
 def conflict(message):
@@ -186,12 +192,22 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
     db.refresh_arrivals(today)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         records = list(s.scalars(select(Room).order_by(Room.number)))
+        names = {}
+        if user.role in ("manager", "reception"):
+            names = dict(
+                s.execute(
+                    select(db.StayInfo.stay, db.StayInfo.name).join(
+                        Room, Room.stay == db.StayInfo.stay
+                    )
+                ).all()
+            )
         rooms = {
             r.number: {
                 "number": r.number,
                 "category": r.category,
                 "status": r.status,
                 "arrival": r.arrival == today,
+                **({"guestName": names[r.stay]} if r.stay in names else {}),
                 "version": r.version,
                 "tasks": [],
                 "notes": [],
@@ -233,7 +249,12 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             ).all()
         )
         dispatched = {}
-        for t in s.scalars(select(Task).where(Task.closed == None).order_by(Task.id)):
+        for t, priority in s.execute(
+            select(Task, db.CleaningPriority.task)
+            .outerjoin(db.CleaningPriority)
+            .where(Task.closed.is_(None))
+            .order_by(Task.id)
+        ):
             if t.source:
                 dispatched.setdefault(t.source, []).append(t.description)
             rooms[t.room]["tasks"].append(
@@ -243,6 +264,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                     "description": t.description,
                     "cleaner": t.cleaner,
                     "started": started.get(t.id),
+                    "priority": priority is not None,
                     **task_origin(t, user),
                 }
             )
@@ -404,17 +426,34 @@ def transition(s, r, kind, at):
         r.status = "occupied"
 
 
+class CheckIn(BaseModel, extra="forbid"):
+    guestName: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=60,
+            pattern=r"^[^\p{C}\p{Zl}\p{Zp}]+$",
+        ),
+    ]
+
+
 @app.post("/api/rooms/{number}/{action}", dependencies=[allow("reception")])
 def change(
     number: int,
     action: Literal["checkout", "demo-checkin"],
+    data: CheckIn | None = None,
     version: int | None = None,
 ):
     with Session(db.engine) as s, s.begin():
         r = lock(s, number, version)
         if r.status != ("occupied" if action == "checkout" else "ready"):
             conflict("Room status already changed.")
+        if data and action != "demo-checkin":
+            raise HTTPException(422, "Guest names are only accepted at check-in.")
         transition(s, r, action, now())
+        if data:
+            s.add(db.StayInfo(stay=r.stay, name=data.guestName, contact=""))
         return {"status": r.status, "moved": number}
 
 
@@ -893,6 +932,47 @@ def request_history(room: int | None = None, day: date | None = None):
     return {"requests": list(request_records(room, day)), "timezone": str(db.zone)}
 
 
+class CleaningTarget(BaseModel, extra="forbid", strict=True):
+    room: int
+    task: int
+    version: int
+
+
+class Dispatch(BaseModel, extra="forbid"):
+    targets: list[CleaningTarget] = Field(min_length=1, max_length=10)
+
+
+@app.post("/api/manager/dispatch", dependencies=[allow()])
+def dispatch(data: Dispatch):
+    # Lock in room order. A stale batch must never change a later stay or partial list.
+    with Session(db.engine) as s, s.begin():
+        jobs = []
+        for target in sorted(data.targets, key=lambda t: t.room):
+            r = lock(s, target.room, target.version)
+            task = s.get(Task, target.task)
+            if (
+                r.status != "dirty"
+                or not task
+                or task.room != r.number
+                or task.kind != "turnover"
+                or task.closed
+                or s.get(db.WorkStarted, task.id)
+                or s.get(db.CleaningPriority, task.id)
+            ):
+                conflict("This cleaning list changed.")
+            s.add(db.CleaningPriority(task=task.id))
+            r.version += 1
+            jobs.append(task)
+        if any(t.cleaner is None for t in jobs):
+            db.balance(s, [t.id for t in jobs])
+        names = {c.id: c.name for c in s.scalars(select(Cleaner))}
+        if any(t.cleaner not in names for t in jobs):
+            conflict("No cleaner is available. Check the board.")
+        return {
+            "assignments": [{"room": t.room, "cleaner": names[t.cleaner]} for t in jobs]
+        }
+
+
 @app.post("/api/manager/chat")
 def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
     at = now()
@@ -944,6 +1024,7 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
         jobs = job_history(user, day)["jobs"]
     return {
         "answer": manager.answer(query, snapshot, jobs),
+        "targets": manager.cleaning_targets(query, snapshot),
         "time": now().strftime("%H:%M"),
     }
 

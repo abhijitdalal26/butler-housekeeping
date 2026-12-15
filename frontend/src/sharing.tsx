@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
-import { ArrowUpRight, Check, Copy, QrCode } from "lucide-react";
+import { ArrowUpRight, Check, Copy, QrCode, MessageCircle } from "lucide-react";
 import { Room } from "./model";
 
 export function GuestLinks({
@@ -23,8 +23,18 @@ export function GuestLinks({
         const path = r.guestLink!;
         const url = location.origin + path;
         const expanded = show === path;
+        const greeting = r.guestName
+          ? "Welcome, " + r.guestName + "!"
+          : "Welcome!";
+        const message =
+          greeting +
+          " We’re glad you’re staying at The Grand Hotel. Use this link to request housekeeping for room " +
+          r.number +
+          " and track your requests. It expires at checkout.\n\n" +
+          url;
         return (
           <div key={path}>
+            {r.guestName && <strong className="stay-name">{greeting}</strong>}
             <div className="linkrow">
               <a href={path}>
                 Room {r.number}
@@ -62,6 +72,16 @@ export function GuestLinks({
                 )}
               </button>
             </div>
+            <a
+              className="action whatsapp"
+              href={"https://wa.me/?text=" + encodeURIComponent(message)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Choose a recipient and review the greeting in WhatsApp"
+            >
+              <MessageCircle />
+              Share on WhatsApp
+            </a>
             {expanded && (
               <div className="shareintro">
                 <QRCodeCanvas
