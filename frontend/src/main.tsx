@@ -1,0 +1,427 @@
+import { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ConciergeBell,
+  Building2,
+  CalendarDays,
+  Search,
+  Plus,
+  Inbox,
+  ArrowRight,
+  ChevronRight,
+  ChevronDown,
+  BrushCleaning,
+  BedDouble,
+  CircleCheck,
+  LogOut,
+  UserRoundPlus,
+  Sparkles,
+  Clock3,
+  StickyNote,
+  MessageSquareText,
+  Check,
+  RefreshCw,
+  X,
+  UserRound,
+} from "lucide-react";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/dm-sans";
+import "./styles.css";
+import { api, Board, Room, Panel, Run, initials } from "./model";
+import { Panels } from "./forms";
+
+const groups = [
+  ["dirty", "Dirty", BrushCleaning],
+  ["occupied", "Occupied", BedDouble],
+  ["ready", "Ready", CircleCheck],
+] as const;
+
+function App() {
+  const [board, setBoard] = useState<Board>();
+  const [stale, setStale] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [hidden, hide] = useState<string[]>([]);
+  const seq = useRef(0);
+  const timer = useRef<number>(0);
+  function open(p: Panel | null) {
+    setPanel(p);
+    setError("");
+    setNotice("");
+  }
+  async function refresh() {
+    const id = ++seq.current;
+    try {
+      const data = await api("board");
+      if (seq.current === id) {
+        setBoard(data);
+        setStale(false);
+      }
+    } catch {
+      if (seq.current === id) setStale(true);
+    }
+  }
+  useEffect(() => {
+    refresh();
+    const poll = () => {
+      if (!document.hidden) refresh();
+    };
+    const t = setInterval(poll, 15000);
+    window.addEventListener("focus", poll);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", poll);
+    };
+  }, []);
+  const run: Run = async (url, body, message) => {
+    if (busy) return false;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await api(url, body);
+      await refresh();
+      if (url === "requests" && data.status !== "done")
+        message += " · Sent for staff review";
+      setPanel(null);
+      setNotice(message);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setNotice(""), 4800);
+      return true;
+    } catch (e) {
+      setError(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Connection interrupted. Please retry.",
+      );
+      refresh();
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const review = board?.reviews ?? [];
+  const rooms =
+    board?.rooms.filter((r) =>
+      ("room " + r.number + " " + r.category)
+        .toLowerCase()
+        .includes(search.toLowerCase().trim()),
+    ) ?? [];
+  function jump(s: string) {
+    hide((h) => h.filter((x) => x !== s));
+    requestAnimationFrame(() =>
+      document.getElementById(s)?.scrollIntoView({ behavior: "smooth" }),
+    );
+  }
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <div className="logo">
+            <span>
+              <ConciergeBell size={23} />
+            </span>
+            Butler
+          </div>
+          <span className="property">
+            <Building2 />
+            The Grand Hotel
+          </span>
+          <div className="space" />
+          {board && (
+            <span className="date">
+              <CalendarDays />
+              {new Date(board.date + "T12:00").toLocaleDateString("en-GB", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          )}
+          <span className={"live " + (stale ? "offline" : "")}>
+            <i />
+            {stale ? "Offline" : board ? "Live" : "Connecting"}
+          </span>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="title">
+          <h1>Housekeeping</h1>
+          <label className="search">
+            <Search />
+            <input
+              aria-label="Search rooms"
+              placeholder="Search rooms"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button aria-label="Clear search" onClick={() => setSearch("")}>
+                <X />
+              </button>
+            )}
+          </label>
+          <button
+            className="primary request"
+            onClick={() => open({ type: "guest" })}
+            disabled={!board || busy}
+          >
+            <Plus /> Guest request
+          </button>
+        </div>
+        {stale && (
+          <div className="warning" role="alert">
+            {board ? "Showing the last saved board." : "Could not load rooms."}
+            <button onClick={refresh}>
+              <RefreshCw /> Retry
+            </button>
+          </div>
+        )}
+        {error && !panel && (
+          <div role="alert" className="warning">
+            {error}
+            <button aria-label="Dismiss error" onClick={() => setError("")}>
+              <X />
+            </button>
+          </div>
+        )}
+        {!!review.length && (
+          <button
+            className="review"
+            onClick={() =>
+              open(
+                review.length === 1
+                  ? { type: "review", id: review[0].id }
+                  : { type: "queue" },
+              )
+            }
+          >
+            <Inbox />
+            <strong>
+              {review.length} guest request
+              {review.length === 1 ? " needs" : "s need"} review
+            </strong>
+            {review.length === 1 && (
+              <span className="preview">
+                Room {review[0].room} · “{review[0].message}”
+              </span>
+            )}
+            <span className="end">
+              Review <ArrowRight />
+            </span>
+          </button>
+        )}
+        {!board ? (
+          !stale && (
+            <div className="grid" aria-label="Loading rooms">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="skeleton" />
+              ))}
+            </div>
+          )
+        ) : !rooms.length ? (
+          <div className="empty">
+            No matching rooms{" "}
+            <button onClick={() => setSearch("")}>Clear search</button>
+          </div>
+        ) : (
+          <>
+            <nav>
+              {groups.map(([s, name]) => (
+                <button key={s} className={s} onClick={() => jump(s)}>
+                  {name} <b>{rooms.filter((r) => r.status === s).length}</b>
+                </button>
+              ))}
+            </nav>
+            <div className="grid">
+              {groups.map(([s, name, Icon]) => {
+                const list = rooms.filter((r) => r.status === s);
+                const collapsed = hidden.includes(s);
+                return (
+                  <section key={s} id={s} className={s}>
+                    <button
+                      className="group"
+                      aria-expanded={!collapsed}
+                      onClick={() =>
+                        hide(
+                          collapsed
+                            ? hidden.filter((x) => x !== s)
+                            : [...hidden, s],
+                        )
+                      }
+                    >
+                      <Icon />
+                      <h2>{name}</h2>
+                      <b>{list.length}</b>
+                      <div className="space" />
+                      {collapsed ? <ChevronRight /> : <ChevronDown />}
+                    </button>
+                    {!collapsed &&
+                      (list.length ? (
+                        list.map((r) => (
+                          <Card
+                            key={r.number}
+                            r={r}
+                            board={board}
+                            open={open}
+                            run={run}
+                            busy={busy}
+                          />
+                        ))
+                      ) : (
+                        <div className="empty">No {s} rooms</div>
+                      ))}
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <footer>
+          Demo property <span>·</span> {board?.rooms.length ?? 10} rooms
+        </footer>
+      </main>
+      {notice && (
+        <div role="status" className="toast">
+          <CircleCheck />
+          {notice}
+        </div>
+      )}
+      {panel && board && (
+        <Panels {...{ panel, board, run, open, error, busy }} />
+      )}
+    </>
+  );
+}
+type Props = {
+  r: Room;
+  board: Board;
+  open: (p: Panel) => void;
+  run: Run;
+  busy: boolean;
+};
+function Card({ r, board, open, run, busy }: Props) {
+  const n = r.number,
+    t = r.tasks[0],
+    person = board.cleaners.find((c) => c.id === t?.cleaner);
+  const detail = () => open({ type: "detail", room: n });
+  const assign = () =>
+    open({ type: "assign", room: n, task: t.id, version: r.version });
+  return (
+    <article>
+      <button
+        className="room"
+        onClick={detail}
+        aria-label={"Room " + n + " details"}
+      >
+        <strong>{n}</strong>
+        <span>{r.category}</span>
+        <ChevronRight />
+      </button>
+      {r.arrival && (
+        <div className="arrival">
+          <Clock3 />
+          Arrival today
+        </div>
+      )}
+      {r.status === "dirty" ? (
+        <>
+          <button className="who" onClick={assign}>
+            {person ? (
+              <>
+                <i className={"avatar a" + person.id}>
+                  {initials(person.name)}
+                </i>
+                {person.name}
+              </>
+            ) : (
+              <>
+                <i className="avatar blank">
+                  <UserRound />
+                </i>
+                Unassigned
+              </>
+            )}
+          </button>
+          {person ? (
+            <button
+              className="action"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  "tasks/" + t.id + "/complete?version=" + r.version,
+                  undefined,
+                  "Room " + n + " is ready",
+                )
+              }
+            >
+              <Check />
+              Mark cleaned
+            </button>
+          ) : (
+            <button className="action filled" onClick={assign}>
+              <UserRoundPlus />
+              Assign cleaner
+            </button>
+          )}
+        </>
+      ) : r.status === "occupied" ? (
+        <>
+          <div className="items">
+            {r.tasks.slice(0, 2).map((task) => (
+              <button key={task.id} onClick={detail}>
+                <MessageSquareText />
+                {task.description}
+              </button>
+            ))}
+            {r.notes.slice(0, 2).map((note, i) => (
+              <button key={i} onClick={detail}>
+                <StickyNote />
+                {note}
+              </button>
+            ))}
+            {board.reviews.some((q) => q.room === n && q.current) && (
+              <button
+                onClick={() =>
+                  open({
+                    type: "review",
+                    id: board.reviews.find((q) => q.room === n && q.current)!
+                      .id,
+                  })
+                }
+              >
+                <Inbox />
+                Needs review
+              </button>
+            )}
+            {!t &&
+              !r.notes.length &&
+              !board.reviews.some((q) => q.room === n && q.current) && (
+                <span>No open requests</span>
+              )}
+          </div>
+          <button
+            className="action"
+            disabled={busy}
+            onClick={() =>
+              open({ type: "checkout", room: n, version: r.version })
+            }
+          >
+            <LogOut />
+            Check out
+          </button>
+        </>
+      ) : (
+        <div className="readyline">
+          <Sparkles />
+          Ready for check-in
+        </div>
+      )}
+    </article>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
