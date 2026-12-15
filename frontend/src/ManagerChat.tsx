@@ -12,8 +12,8 @@ type Turn = {
 const examples = [
   "Which rooms need cleaning?",
   "Who has the fewest open jobs?",
-  "What was completed today?",
-  "Which rooms need review?",
+  "Which guest requests are still unresolved?",
+  "What are guests requesting most frequently?",
 ];
 
 export function ManagerChat() {

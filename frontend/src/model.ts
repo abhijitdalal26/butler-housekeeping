@@ -139,6 +139,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
     method:
       path === "board" ||
       path.startsWith("history?") ||
+      path.startsWith("manager/requests?") ||
       path.startsWith("demo/") ||
       (path === "guest" && !body)
         ? "GET"

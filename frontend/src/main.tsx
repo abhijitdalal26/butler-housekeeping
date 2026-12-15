@@ -32,6 +32,7 @@ import { role, desk, supervisor } from "./model";
 import { Back, Guest, Picker, Tasks } from "./workspaces";
 import { api, Board, Room, Panel, Run, initials } from "./model";
 import { ManagerChat } from "./ManagerChat";
+import { RequestHistory } from "./RequestHistory";
 import { JobHistory } from "./history";
 import { Panels } from "./forms";
 
@@ -389,6 +390,7 @@ function App() {
             </div>
           </>
         )}
+        {board && role === "manager" && <RequestHistory board={board} />}
         {board && (supervisor || role === "manager") && (
           <details
             className="loads"

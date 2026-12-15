@@ -110,6 +110,14 @@ Chat has a separate shared limit of 10 questions per minute and 100 per hotel da
 
 Each view has its own tab title. Choose a profile to open a readable path such as [Maya’s jobs](https://butlerboard.vercel.app/cleaner/maya). Old numeric profile links still work. Staff can return to the board through the Manager link.
 
+### Guest request history
+
+On the manager board, expand **Guest request history** below the rooms. Filter by room, date received in hotel time, status and source. **Guest link** shows direct submissions, **Staff** shows messages entered on behalf of guests and **Demo** shows sample records. Clear filters to see all stays. Each entry shows the original message and whether that stay has ended. A room link identifies a stay, not an individual guest.
+
+**Unresolved** includes processing, review, pending approval and unfinished tasks. A message can have multiple statuses. **Resolved** means no action is pending, which can include a recorded instruction or a declined request. Use completed job history to confirm deliveries.
+
+Try asking “What did the guest in room 104 originally request?”, “Show me all guest requests received today”, “Which guest requests are still unresolved?” or “What are guests requesting most frequently?” Chat counts all matching sources and shows the latest ten messages. Frequency reports count seven common English keyword groups once per message per group. These are approximate topic counts. Python reads the same records as the [history panel](frontend/src/RequestHistory.tsx) via the shared query behind `GET /api/manager/requests`. The chat classifier receives only the manager’s questions.
+
 ### Completed job history
 
 Cleaners can switch between **Pending**, **In progress** and **Completed**. Completed shows jobs assigned to that profile, including jobs a supervisor or manager marked done on its behalf. Choose a completion date in hotel time. Managers and supervisors can expand **Completed job history** below the board to filter by both date and assigned cleaner.

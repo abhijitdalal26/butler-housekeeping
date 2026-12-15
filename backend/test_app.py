@@ -689,3 +689,65 @@ def test_chat_unavailable(client, monkeypatch):
     monkeypatch.setattr(ai, "structured", lambda *_: {"topic": "delete"})
     assert client.post(url, json={"question": "delete everything"}).status_code == 503
     assert len(client.get("/api/board").json()["rooms"]) == 10
+
+
+def test_manager_request_history(client, monkeypatch):
+    url = "/api/manager/requests"
+    for role in ("supervisor", "reception", "cleaner?cleaner=1"):
+        assert client.get(url, headers=identity(client, role)).status_code == 403
+    stay = room(client)["guestLink"].split("#")[1]
+    guest = {"X-Stay": stay, "X-Workspace": ""}
+    assert client.get(url, headers=guest).status_code == 403
+    monkeypatch.setattr(ai, "extract", lambda _: extraction())
+    data = request()
+    del data["room"]
+    for _ in range(2):
+        assert client.post("/api/guest", headers=guest, json=data).is_success
+
+    def rows(**params):
+        response = client.get(url, params={"room": 101, **params})
+        assert stay not in response.text
+        return response.json()["requests"]
+
+    assert not rows(day="2000-01-01")
+    (row,) = rows(day=db.now().date())
+    assert row["message"] == data["message"] and row["source"] == "Guest link"
+    assert row["states"] == ["Pending work"] and row["current"]
+    task = room(client)["tasks"][0]
+    path = f"/api/tasks/{task['id']}"
+    assert client.post(path + "/start").is_success
+    assert rows()[0]["states"] == ["In progress"]
+    assert client.post(path + "/complete").is_success
+    assert rows()[0]["states"] == ["Resolved"]
+    assert client.post("/api/requests", json=request()).is_success
+    assert rows()[0]["source"] == "Staff"
+    assert client.post("/api/rooms/101/checkout").is_success
+    old, done = rows()
+    assert not old["current"] and old["states"] == ["Needs review"]
+    assert not done["current"] and done["states"] == ["Resolved"]
+    base = f"/api/requests/{old['id']}"
+    assert client.post(base + "/escalate", json={"reason": "Please advise"}).is_success
+    assert rows()[0]["states"] == ["Awaiting approval"]
+    assert client.post(
+        base + "/decision", json={"decision": "Approved", "outcome": "Follow up"}
+    ).is_success
+    assert rows()[0]["states"] == ["Resolved"] and "Approved" in rows()[0]["outcome"]
+
+
+def test_request_reports(client, monkeypatch):
+    def ask(**filters):
+        def classify(message, *_):
+            assert "extra towels" not in message
+            return {"topic": "requests", **filters}
+
+        monkeypatch.setattr(ai, "structured", classify)
+        return client.post("/api/manager/chat", json={"question": "History?"}).json()[
+            "answer"
+        ]
+
+    assert "Could you bring extra towels?" in ask(room=104)
+    assert "3 requests" in ask(today=True)
+    assert "0 requests" in ask(yesterday=True)
+    result = ask(unresolved=True)
+    assert "Room 105" not in result and "Room 110" in result and "Room 104" in result
+    assert "Towels" in ask(topic="frequent")

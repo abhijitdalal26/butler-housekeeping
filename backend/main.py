@@ -712,6 +712,71 @@ def booking(data: Booking):
         return {"status": r.status}
 
 
+def request_records(room: int | None = None, day: date | None = None):
+    # One row per message, even when it generated several tasks.
+    work = (
+        select(
+            Task.source, func.bool_or(db.WorkStarted.task.is_not(None)).label("started")
+        )
+        .outerjoin(db.WorkStarted)
+        .where(Task.closed.is_(None), Task.source.is_not(None))
+        .group_by(Task.source)
+        .subquery()
+    )
+    stmt = (
+        select(
+            Request,
+            Room.stay,
+            db.GuestReceipt.source,
+            db.SubmissionLog.id,
+            db.Escalation,
+            work.c.started,
+        )
+        .join(Room, Room.number == Request.room)
+        .outerjoin(db.GuestReceipt, db.GuestReceipt.source == Request.id)
+        .outerjoin(db.SubmissionLog, db.SubmissionLog.id == Request.id)
+        .outerjoin(db.Escalation, db.Escalation.source == Request.id)
+        .outerjoin(work, work.c.source == Request.id)
+        .where(Request.stay.is_not(None))
+        .order_by(Request.created.desc(), Request.id)
+    )
+    if room is not None:
+        stmt = stmt.where(Request.room == room)
+    if day:
+        start = datetime.combine(day, time.min, tzinfo=db.zone)
+        stmt = stmt.where(
+            Request.created >= start, Request.created < start + timedelta(days=1)
+        )
+    with Session(db.engine) as s:
+        for req, stay, guest, logged, case, started in s.execute(stmt):
+            states = []
+            if req.status == "review" or expired(req):
+                states.append("Needs review")
+            elif req.status == "processing":
+                states.append("Processing")
+            if case and not case.decision:
+                states.append("Awaiting approval")
+            if started is not None:
+                states.append("In progress" if started else "Pending work")
+            yield {
+                "id": req.id,
+                "room": req.room,
+                "current": stay == req.stay,
+                "message": req.message,
+                "received": req.created.astimezone(db.zone).strftime("%Y-%m-%d %H:%M"),
+                "source": "Guest link" if guest else "Staff" if logged else "Demo",
+                "states": states or ["Resolved"],
+                "outcome": f"{case.decision} - {case.outcome}"
+                if case and case.decision
+                else "",
+            }
+
+
+@app.get("/api/manager/requests", dependencies=[allow()])
+def request_history(room: int | None = None, day: date | None = None):
+    return {"requests": list(request_records(room, day)), "timezone": str(db.zone)}
+
+
 @app.post("/api/manager/chat")
 def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
     at = now()
@@ -743,6 +808,18 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
             503,
             "I couldn't interpret that question. Try again or check the room board.",
         ) from None
+
+    if query.topic in ("requests", "frequent"):
+        day = (
+            at.date() - timedelta(days=int(query.yesterday))
+            if query.today or query.yesterday
+            else None
+        )
+        records = list(request_records(query.room, day))
+        return {
+            "answer": manager.request_answer(query, records),
+            "time": now().strftime("%H:%M"),
+        }
 
     snapshot = board(user)
     jobs = []
