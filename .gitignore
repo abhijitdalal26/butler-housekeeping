@@ -12,7 +12,3 @@ dist/
 .vercel
 .env.*
 !.env.example
-
-worker/assets.mjs
-.wrangler/
-.dev.vars

@@ -2,25 +2,7 @@
 
 A phone-friendly board for ten fictional hotel rooms. Anyone with access can see all demo messages and modify the same data. Use fictional inputs only.
 
-## [Open the public demo](https://butler-housekeeping.abhijitdalal26.workers.dev/)
-
-The live deployment serves the React client and API from one Cloudflare Worker. A SQLite-backed Durable Object represents one hotel. It stores the ten rooms and their open tasks together, with separate tables for original requests and booking events. Synchronous transactions serialize room changes. The Worker commits the original message before calling Groq and checks the stay again before saving results. Hotel dates use Asia/Kolkata. The board refreshes every 15 seconds in a visible tab.
-
-To work on the deployed version, use Node 22.17+ and run these commands from the project root.
-
-```sh
-npm --prefix frontend ci
-node --test worker/board.test.mjs
-npx wrangler dev
-```
-
-For local AI, put AI_API_KEY in an ignored .dev.vars file. Set AI_BASE_URL and AI_MODEL in wrangler.jsonc for a compatible chat completions endpoint with JSON mode. The Worker limits submissions to 20 per minute and sends requests beyond the first 100 per hotel day to manual review. The public deployment uses a Worker secret. For a new deployment run `npx wrangler deploy` and `npx wrangler secret put AI_API_KEY`. The build bundles the client with the Worker. No external database or scheduled task is required.
-
-The live Worker accepts JSON at POST /api/booking-events. Run the Node tests for the exact four events on an isolated database so the shared demo remains usable. The tests also cover an unavailable provider, stale assignment, checkout handover and AI validation.
-
-## Alternative Python and PostgreSQL server
-
-The original FastAPI implementation is available for local use or Docker. It shares the frontend and API contract. Changes to Python alone do not change the live Worker. The following setup and configuration refer to this alternative.
+## Run locally
 
 Use Python 3.13, Node 22.17+ and a dedicated empty PostgreSQL database. Copy .env.example to .env on first setup only. Set DATABASE_URL to the connection string. The application creates tables and seeds one property on first startup.
 
@@ -66,6 +48,8 @@ A missing key, ambiguous output, timeout or failed validation sends the saved me
 Run `.venv/Scripts/python -m pytest backend -q` with permission to create temporary schemas on a development database. Provider calls are simulated. Test a real message after setting credentials.
 
 To deploy, build the root Dockerfile on a Docker host such as Render. Supply DATABASE_URL for persistent PostgreSQL, the AI settings above and HOTEL_TIMEZONE. Use /api/board for health checks. The image reads PORT and serves the frontend and API together. Check the public URL without signing in and keep it live for at least two weeks.
+
+For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create tables. The daily production schedule reads /api/board at 01:00 UTC to initialize arrival priorities for the new hotel day. It does not submit guest requests or consume model calls. Browser traffic can also initialize the day. Keep the production domain, database and AI credentials active throughout the review period.
 
 ## Decisions and trade-offs
 
