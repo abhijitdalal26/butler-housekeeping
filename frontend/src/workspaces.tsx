@@ -1,4 +1,4 @@
-import { useSnapshot } from "./sync";
+import { LastUpdated, useSnapshot } from "./sync";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -79,37 +79,68 @@ export function Workspaces({ choose }: { choose: () => void }) {
 
 export function Picker({ children }: { children: React.ReactNode }) {
   const [selected, setSelected] = useState(false);
-  const [people, setPeople] = useState<Board["cleaners"]>();
-  const [failed, setFailed] = useState(false);
+  const { data, failure, updated, refresh } = useSnapshot<Pick<Board, "cleaners" | "team">>(
+    selected ? null : "demo/cleaner",
+  );
+  const people = data?.cleaners;
   useEffect(() => {
-    api("demo/cleaner")
-      .then(({ cleaners }) => {
-        if (selectCleaner(cleaners)) setSelected(true);
-        else setPeople(cleaners);
-      })
-      .catch(() => setFailed(true));
-  }, []);
+    if (people && selectCleaner(people)) setSelected(true);
+  }, [people]);
   if (selected) return <>{children}</>;
+  const jobs = (data?.team ?? []).flatMap((person) =>
+    person.jobs.map((job) => ({
+      ...job,
+      owner: person.name,
+      status: person.id == null ? "Unassigned" : job.started ? "In progress" : "Assigned",
+    })),
+  ).sort((a, b) => Number(b.priority) - Number(a.priority) || a.room - b.room);
   return (
     <>
       <Header />
       <main className="narrow">
         <h1>Choose your profile</h1>
         <p>View your assigned rooms and deliveries.</p>
-        {failed ? (
-          <button className="action" onClick={() => location.reload()}>
-            Couldn’t load profiles. Retry
+        {failure && (
+          <button className="action" onClick={refresh}>
+            Couldn’t refresh the team. Retry
           </button>
-        ) : !people ? (
+        )}
+        {!people ? (
           "Loading team…"
         ) : (
           people.map((c) => (
             <a key={c.id} className="profile" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
               {c.name}
+              <small>{data?.team?.find((p) => p.id === c.id)?.jobs.length ?? 0} open</small>
               <ChevronRight />
             </a>
           ))
+        )}
+        {data?.team && (
+          <section className="team-overview">
+            <h2>Team tasks</h2>
+            <LastUpdated at={updated} />
+            {!jobs.length && <p>All caught up. No open tasks.</p>}
+            {["In progress", "Assigned", "Unassigned"].map((status) => {
+              const group = jobs.filter((job) => job.status === status);
+              if (!group.length) return null;
+              return (
+                <article className="team-list" key={status}>
+                  <strong data-status={status}>{status} · {group.length}</strong>
+                  {group.map((job) => (
+                    <div key={job.id}>
+                      <span>
+                        <b>Room {job.room}</b> · {job.label}
+                        {job.priority && <strong className="priority-label">Priority cleaning</strong>}
+                      </span>
+                      {status !== "Unassigned" && <small>{job.owner}</small>}
+                    </div>
+                  ))}
+                </article>
+              );
+            })}
+          </section>
         )}
       </main>
     </>

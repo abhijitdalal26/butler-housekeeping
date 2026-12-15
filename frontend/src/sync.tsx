@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./model";
 
-export function useSnapshot<T>(path: "board" | "guest" | null) {
+export function useSnapshot<T>(path: "board" | "guest" | "demo/cleaner" | null) {
   const [data, setData] = useState<T>();
   const [updated, setUpdated] = useState<Date>();
   const [failure, setFailure] = useState("");

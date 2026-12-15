@@ -623,6 +623,7 @@ def test_progress_and_reassignment(client):
 
     def team_job():
         team = client.get("/api/board", headers=wrong).json()["team"]
+        assert client.get("/api/demo/cleaner").json()["team"] == team
         for person in team:
             for job in person["jobs"]:
                 if job["id"] == task["id"]:

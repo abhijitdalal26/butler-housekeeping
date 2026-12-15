@@ -26,6 +26,27 @@ async def startup(app):
 app = FastAPI(lifespan=startup)
 
 
+def add_team_job(team, t, priority, started):
+    # Share categories only. Free-text requests can include guest details.
+    categories = [
+        label
+        for label, pattern in manager.TOPICS.items()
+        if re.search(pattern, t.description, re.I)
+    ]
+    owner = team.setdefault(t.cleaner, {"id": None, "name": "Unassigned", "jobs": []})
+    owner["jobs"].append(
+        {
+            "id": t.id,
+            "room": t.room,
+            "label": "Room turnover"
+            if t.kind == "turnover"
+            else ", ".join(categories) or "Guest service",
+            "started": started,
+            "priority": priority is not None,
+        }
+    )
+
+
 @app.get("/api/demo/{role}")
 def enter(
     role: Literal["manager", "supervisor", "cleaner", "reception"],
@@ -34,12 +55,20 @@ def enter(
     # Public demo only. Each tab uses one opaque workspace token.
     with Session(db.engine) as s:
         if role == "cleaner" and cleaner is None:
-            return {
-                "cleaners": [
-                    {"id": c.id, "name": c.name}
-                    for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
-                ]
-            }
+            cleaners = [
+                {"id": c.id, "name": c.name}
+                for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
+            ]
+            team = {c["id"]: {**c, "jobs": []} for c in cleaners}
+            for task, priority, started in s.execute(
+                select(Task, db.CleaningPriority.task, db.WorkStarted.task)
+                .outerjoin(db.CleaningPriority, db.CleaningPriority.task == Task.id)
+                .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
+                .where(Task.closed.is_(None))
+                .order_by(Task.id)
+            ):
+                add_team_job(team, task, priority, started is not None)
+            return {"cleaners": cleaners, "team": list(team.values())}
         w = s.scalar(
             select(db.Workspace).where(
                 db.Workspace.role == role, db.Workspace.cleaner == cleaner
@@ -294,26 +323,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             if t.source:
                 dispatched.setdefault(t.source, []).append(t.description)
             if user.role == "cleaner":
-                # Share categories only. Free-text requests can include guest details.
-                categories = [
-                    label
-                    for label, pattern in manager.TOPICS.items()
-                    if re.search(pattern, t.description, re.I)
-                ]
-                owner = team.setdefault(
-                    t.cleaner, {"id": None, "name": "Unassigned", "jobs": []}
-                )
-                owner["jobs"].append(
-                    {
-                        "id": t.id,
-                        "room": t.room,
-                        "label": "Room turnover"
-                        if t.kind == "turnover"
-                        else ", ".join(categories) or "Guest service",
-                        "started": t.id in started,
-                        "priority": priority is not None,
-                    }
-                )
+                add_team_job(team, t, priority, t.id in started)
             rooms[t.room]["tasks"].append(
                 {
                     "id": t.id,
