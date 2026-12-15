@@ -49,6 +49,8 @@ Run `.venv/Scripts/python -m pytest backend -q` with permission to create tempor
 
 To deploy, build the root Dockerfile on a Docker host such as Render. Supply DATABASE_URL for persistent PostgreSQL, the AI settings above and HOTEL_TIMEZONE. Use /api/board for health checks. The image reads PORT and serves the frontend and API together. Check the public URL without signing in and keep it live for at least two weeks.
 
+For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create tables. The daily production schedule reads /api/board at 01:00 UTC to initialize arrival priorities for the new hotel day. It does not submit guest requests or consume model calls. Browser traffic can also initialize the day. Keep the production domain, database and AI credentials active throughout the review period.
+
 ## Decisions and trade-offs
 
 - PostgreSQL row locks and a unique index protect turnover. Guest work cannot change room readiness. Stay identifiers prevent stale instructions crossing into another visit.

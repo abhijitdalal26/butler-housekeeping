@@ -12,6 +12,7 @@ zone = ZoneInfo(os.getenv("HOTEL_TIMEZONE", "Asia/Kolkata"))
 engine = create_engine(
     os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1),
     pool_pre_ping=True,
+    connect_args={"prepare_threshold": None, "connect_timeout": 10},
 )
 
 
@@ -130,9 +131,10 @@ class Event(Base):
 
 
 def seed(*, reset_demo=False):
-    Base.metadata.create_all(engine)
     with Session(engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11280)"))
+        # Concurrent cold starts must not race to create the schema.
+        Base.metadata.create_all(s.connection())
         if reset_demo:
             for table in reversed(Base.metadata.sorted_tables):
                 s.execute(table.delete())

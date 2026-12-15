@@ -9,3 +9,4 @@
 !frontend/index.html
 !frontend/src/
 !frontend/src/**
+!requirements.txt
