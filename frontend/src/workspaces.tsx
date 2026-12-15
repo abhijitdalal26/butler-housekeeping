@@ -278,8 +278,10 @@ function Clarify({
   onUpdate: () => Promise<void>;
 }) {
   const [text, setText] = useState("");
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  if (sent) return <p role="status">Reply received. Updating status…</p>;
   return (
     <form
       className="guestbody clarification"
@@ -289,6 +291,7 @@ function Clarify({
         setError("");
         try {
           await api("guest/" + item.id + "/reply", { message: text });
+          setSent(true);
           await onUpdate();
         } catch (e) {
           setError(e instanceof Error ? e.message : "Please try again.");
@@ -358,18 +361,10 @@ export function Guest() {
     setError("");
     try {
       id.current ||= crypto.randomUUID();
-      const result = await api("guest", { id: id.current, message });
+      await api("guest", { id: id.current, message });
       setAnother(false);
-      await refresh();
-      confirm(
-        result.status === "waiting"
-          ? "One more detail, please."
-          : result.escalated
-            ? "Your request is with the manager for review."
-            : result.status === "done"
-              ? "Housekeeping has received your request."
-              : "Our team will review your message.",
-      );
+      confirm("Request received. Track progress below.");
+      void refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
@@ -404,7 +399,7 @@ export function Guest() {
                   {pending.length
                     ? "One quick question"
                     : receipt
-                      ? "Request sent"
+                      ? "Thank you"
                       : "How can we help?"}
                 </h1>
               </div>
@@ -415,7 +410,7 @@ export function Guest() {
                 key={item.id}
                 item={item}
                 onUpdate={async () => {
-                  confirm("Reply sent. Check the status below.");
+                  confirm("Reply received. Track progress below.");
                   await refresh();
                 }}
               />

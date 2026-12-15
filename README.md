@@ -179,6 +179,8 @@ Try “Could I have the same as yesterday?” from an active guest link. The AI 
 - Reply **Same as before** to send the original, question and reply to **Needs review**. No second clarification is sent.
 - Complaints, approvals and provider failures keep their staff routes. An unanswered question goes to review on checkout. The old guest link expires.
 
+Guest submissions and replies return HTTP 202 after saving. FastAPI processes them in the background, and the guest page refreshes every five seconds. If processing is interrupted, staff can review the saved message after one minute. Staff-entered requests still wait for a result.
+
 The stay-scoped endpoint POST /api/guest/{source}/reply accepts one answer per request. Matching retries are safe. The guest page displays the exchange, and manager history preserves the original wording. Chat frequency counts use the clarified reply when available.
 
 To try **manual escalation**, choose **Log Guest Request → Unclear** on the manager board and send the example. In Supervisor, open the review banner, choose **Escalate to manager**, explain why and select **Send to manager**. Return to Manager, open the decision banner, enter a note and choose **Approve** or **Decline**. The decision is an internal record. It does not issue a refund, change a reservation or contact the guest.

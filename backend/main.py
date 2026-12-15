@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
@@ -118,7 +118,7 @@ def guest(x_stay: Annotated[UUID, Header()]):
                 states.append("Awaiting your reply")
             if not states:
                 states.append(
-                    "Received"
+                    "Processing"
                     if req.status == "processing"
                     else "Reviewed"
                     if req.reason
@@ -648,11 +648,13 @@ class GuestMessage(GuestReply):
     id: UUID
 
 
-@app.post("/api/guest")
-def guest_request(data: GuestMessage, x_stay: Annotated[UUID, Header()]):
+@app.post("/api/guest", status_code=202)
+def guest_request(
+    data: GuestMessage, x_stay: Annotated[UUID, Header()], background: BackgroundTasks
+):
     with Session(db.engine) as s:
         number = guest_room(s, x_stay).number
-    return submit(Submission(**data.model_dump(), room=number), str(x_stay))
+    return submit(Submission(**data.model_dump(), room=number), str(x_stay), background)
 
 
 @app.post("/api/requests", dependencies=[allow("reception")])
@@ -677,7 +679,9 @@ def reserve_submission(s, id):
     return capped
 
 
-def submit(data: Submission, stay: str | None = None):
+def submit(
+    data: Submission, stay: str | None = None, background: BackgroundTasks | None = None
+):
     id = str(data.id)
     with Session(db.engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11281)"))
@@ -709,11 +713,22 @@ def submit(data: Submission, stay: str | None = None):
         if stay:
             s.flush()
             s.add(db.GuestReceipt(source=id))
-    return process_message(id, data.room, data.message, capped, ask_guest=bool(stay))
+    # Confirm only after commit. Retries above never enqueue the same work twice.
+    if background is not None:
+        background.add_task(
+            process_message, id, data.room, data.message, capped, ask_guest=True
+        )
+        return {"status": "processing"}
+    return process_message(id, data.room, data.message, capped, ask_guest=False)
 
 
-@app.post("/api/guest/{source}/reply")
-def reply(source: UUID, data: GuestReply, x_stay: Annotated[UUID, Header()]):
+@app.post("/api/guest/{source}/reply", status_code=202)
+def reply(
+    source: UUID,
+    data: GuestReply,
+    x_stay: Annotated[UUID, Header()],
+    background: BackgroundTasks,
+):
     id = str(source)
     with Session(db.engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11281)"))
@@ -739,7 +754,8 @@ def reply(source: UUID, data: GuestReply, x_stay: Annotated[UUID, Header()]):
         turn.reply = data.message
         turn.replied = now()
         req.status = "processing"
-    return process_message(id, number, message, capped, ask_guest=False)
+    background.add_task(process_message, id, number, message, capped, ask_guest=False)
+    return {"status": "processing"}
 
 
 def process_message(id, number, message, capped, *, ask_guest):

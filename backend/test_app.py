@@ -309,11 +309,9 @@ def test_four_role_handoff(client, monkeypatch):
     data = request()
     assert client.post("/api/guest", headers=guest, json=data).status_code == 422
     del data["room"]
-    for _ in range(2):
-        assert (
-            client.post("/api/guest", headers=guest, json=data).json()["status"]
-            == "done"
-        )
+    for status in ("processing", "done"):
+        response = client.post("/api/guest", headers=guest, json=data)
+        assert response.status_code == 202 and response.json()["status"] == status
     assert "guestLink" not in get101(supervisor)
     assert get101(desk)["outstanding"] == 1 and not get101(desk)["messages"]
     assert (
@@ -835,11 +833,9 @@ def test_guest_clarifies_once(client, monkeypatch, answer, expected):
     source = str(uuid4())
     data = {"message": "Can I have the usual?", "id": source}
     url = f"/api/guest/{source}/reply"
-    for _ in range(2):
-        assert (
-            client.post("/api/guest", headers=headers, json=data).json()["status"]
-            == "waiting"
-        )
+    for status in ("processing", "waiting"):
+        response = client.post("/api/guest", headers=headers, json=data)
+        assert response.status_code == 202 and response.json()["status"] == status
 
     def history():
         return client.get("/api/guest", headers=headers).json()["history"]
@@ -860,10 +856,10 @@ def test_guest_clarifies_once(client, monkeypatch, answer, expected):
         == 404
     )
     assert client.post(url, headers=headers, json={"message": " "}).status_code == 422
-    for _ in range(2):
+    for status in ("processing", expected):
         assert (
             client.post(url, headers=headers, json={"message": answer}).json()["status"]
-            == expected
+            == status
         )
     assert (
         client.post(url, headers=headers, json={"message": "Other"}).status_code == 409
@@ -892,6 +888,32 @@ def test_guest_clarifies_once(client, monkeypatch, answer, expected):
         assert item["status"] == "Assigned"
 
 
+def test_guest_saved_before_ai_and_retry_is_safe(client, monkeypatch):
+    from fastapi import BackgroundTasks
+
+    key = room(client)["guestLink"].split("#")[1]
+    headers = {"X-Stay": key}
+    data = {"id": str(uuid4()), "message": "Two towels"}
+    queued = []
+    monkeypatch.setattr(
+        BackgroundTasks,
+        "add_task",
+        lambda self, fn, *a, **kw: queued.append((fn, a, kw)),
+    )
+    for _ in range(2):
+        assert client.post("/api/guest", headers=headers, json=data).status_code == 202
+
+    def status():
+        return client.get("/api/guest", headers=headers).json()["history"][0]["status"]
+
+    assert status() == "Processing"
+    (job,) = queued
+    fn, args, kwargs = job
+    fn(*args, **kwargs)  # The test provider has no key.
+    assert status() == "Under review"
+    assert not room(client)["tasks"]
+
+
 def test_unanswered_guest_checkout(client, monkeypatch):
     monkeypatch.setattr(
         ai,
@@ -902,7 +924,7 @@ def test_unanswered_guest_checkout(client, monkeypatch):
     data = {"id": str(uuid4()), "message": "Towels at 5"}
     assert (
         client.post("/api/guest", headers=headers, json=data).json()["status"]
-        == "waiting"
+        == "processing"
     )
     assert client.post("/api/rooms/101/checkout").is_success
     assert (
