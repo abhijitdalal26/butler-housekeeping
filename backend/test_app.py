@@ -303,6 +303,7 @@ def test_four_role_handoff(client, monkeypatch):
     assert client.get("/api/guest", headers=guest).json() == {
         "number": 101,
         "category": "Deluxe King",
+        "history": [],
     }
     assert client.get("/api/board", headers=guest).status_code == 403
     data = request()
@@ -315,7 +316,11 @@ def test_four_role_handoff(client, monkeypatch):
         )
     assert "guestLink" not in get101(supervisor)
     assert get101(desk)["outstanding"] == 1 and not get101(desk)["messages"]
-    assert not view(cleaner)["rooms"]
+    assert (
+        client.get("/api/guest", headers=guest).json()["history"][0]["status"]
+        == "In progress"
+    )
+    assert all(t["cleaner"] == 2 for r in view(cleaner)["rooms"] for t in r["tasks"])
 
     def assign_and_finish():
         (task,) = get101(supervisor)["tasks"]
@@ -334,6 +339,10 @@ def test_four_role_handoff(client, monkeypatch):
 
     assign_and_finish()
     assert get101(desk)["status"] == "occupied"
+    assert (
+        client.get("/api/guest", headers=guest).json()["history"][0]["status"]
+        == "Completed"
+    )
     assert client.post("/api/rooms/101/checkout", headers=desk).is_success
     assert get101(supervisor)["status"] == "dirty"
     assign_and_finish()
@@ -342,6 +351,8 @@ def test_four_role_handoff(client, monkeypatch):
     assert client.get("/api/guest", headers=guest).status_code == 410
     assert client.post("/api/guest", headers=guest, json=data).status_code == 410
     assert get101(desk)["guestLink"] != "/guest#" + stay
+    new = {"X-Stay": get101(desk)["guestLink"].split("#")[1]}
+    assert not client.get("/api/guest", headers=new).json()["history"]
 
 
 @pytest.mark.parametrize(
@@ -380,3 +391,128 @@ def test_workspace_boundaries(client, role):
     assert (
         client.post("/api/booking-events", headers=headers, json={}).status_code == 403
     )
+
+
+def test_balance_parallel_and_manual_override(client, monkeypatch):
+    from collections import Counter
+    from concurrent.futures import ThreadPoolExecutor
+
+    def workloads():
+        return Counter(
+            t["cleaner"]
+            for r in client.get("/api/board").json()["rooms"]
+            for t in r["tasks"]
+        )
+
+    assert workloads() == {1: 1, 2: 1, 3: 1, 4: 1}
+    monkeypatch.setattr(ai, "extract", lambda _: extraction())
+    with ThreadPoolExecutor(4) as pool:
+        replies = list(
+            pool.map(
+                lambda n: client.post("/api/requests", json={**request(), "room": n}),
+                [101, 104, 105, 110],
+            )
+        )
+    assert all(r.is_success for r in replies)
+    assert workloads() == {1: 2, 2: 2, 3: 2, 4: 2}
+    task = room(client)["tasks"][0]
+    owner = task["cleaner"]
+    other = 1 + owner % 4
+    assert client.patch(
+        f"/api/tasks/{task['id']}/assignee", json={"cleaner": other}
+    ).is_success
+    assert client.post("/api/requests", json=request()).is_success
+    assert [t["cleaner"] for t in room(client)["tasks"]] == [other, owner]
+    assert client.post("/api/rooms/101/checkout").is_success
+    assert room(client)["tasks"][0]["cleaner"] in range(1, 5)
+
+
+def test_mixed_complaint_and_refund(client, monkeypatch):
+    def extract(msg):
+        assert msg == "fresh towels"
+        return {"tasks": [msg], "notes": [], "review": False}
+
+    monkeypatch.setattr(ai, "extract", extract)
+    data = {
+        **request(),
+        "message": "My room was not cleaned yesterday. I want a refund and fresh towels.",
+    }
+    for _ in range(2):
+        assert client.post("/api/requests", json=data).json() == {
+            "status": "review",
+            "escalated": True,
+        }
+    board = client.get("/api/board").json()
+    (case,) = board["approvals"]
+    assert case["assigned"] == ["fresh towels"] and case["message"] == data["message"]
+    assert any(q["id"] == data["id"] for q in board["reviews"])
+    assert len(room(client)["tasks"]) == 1
+    base = "/api/requests/" + data["id"]
+    assert client.post(
+        base + "/resolve",
+        headers=identity(client, "supervisor"),
+        json={"reason": "Called guest"},
+    ).is_success
+    assert client.get("/api/board").json()["approvals"]
+    assert client.post("/api/rooms/101/checkout").is_success
+    assert client.get("/api/board").json()["approvals"][0]["previous"]
+    assert client.post(
+        base + "/decision", json={"decision": "Approved", "outcome": "Send to finance."}
+    ).is_success
+    assert any(
+        q["id"] == data["id"] for q in client.get("/api/board").json()["reviews"]
+    )
+
+
+def test_escalation_permissions_and_decision(client):
+    data = {**request(), "message": "The usual, please."}
+    assert client.post("/api/requests", json=data).json()["status"] == "review"
+    base = "/api/requests/" + data["id"]
+    note = {"reason": "Needs a policy exception"}
+    decision = {"decision": "Declined", "outcome": "Outside hotel policy"}
+    supervisor = identity(client, "supervisor")
+    for role in ("reception", "cleaner?cleaner=2"):
+        assert (
+            client.post(
+                base + "/escalate", headers=identity(client, role), json=note
+            ).status_code
+            == 403
+        )
+    assert client.post(base + "/escalate", headers=supervisor, json=note).is_success
+    assert (
+        client.post(base + "/escalate", headers=supervisor, json=note).status_code
+        == 409
+    )
+    assert (
+        client.post(base + "/resolve", headers=supervisor, json=note).status_code == 409
+    )
+    for role in ("supervisor", "reception", "cleaner?cleaner=2"):
+        headers = identity(client, role)
+        assert (
+            client.post(base + "/decision", headers=headers, json=decision).status_code
+            == 403
+        )
+        if role != "supervisor":
+            assert not client.get("/api/board", headers=headers).json()["approvals"]
+    assert (
+        client.post(base + "/decision", json={**decision, "outcome": "  "}).status_code
+        == 422
+    )
+    assert client.post(base + "/decision", json=decision).is_success
+    assert client.post(base + "/decision", json=decision).status_code == 409
+    assert not client.get("/api/board").json()["approvals"]
+    assert "Declined" in room(client)["messages"][0]["decision"]
+
+
+def test_financial_request_never_becomes_task(client, monkeypatch):
+    monkeypatch.setattr(ai, "extract", lambda _: pytest.fail("No automatic action"))
+    for msg in [
+        "Refund my stay",
+        "Only send towels if my refund is approved",
+        "Give me a free upgrade",
+    ]:
+        assert client.post("/api/requests", json={**request(), "message": msg}).json()[
+            "escalated"
+        ]
+    assert not room(client)["tasks"]
+    assert len(client.get("/api/board").json()["approvals"]) == 3

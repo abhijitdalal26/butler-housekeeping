@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowUpRight,
   ArrowLeft,
@@ -65,46 +66,69 @@ export function Workspaces({ choose }: { choose: () => void }) {
 }
 
 export function GuestLinks({ rooms }: { rooms: Room[] }) {
+  const [show, setShow] = useState("");
   const [copied, setCopied] = useState("");
   const links = rooms.filter((r) => r.guestLink);
   return (
     <>
       {links.length === 0 && <p>Check in a guest to create a room link.</p>}
       {links.map((r) => (
-        <div className="linkrow" key={r.number}>
-          <a
-            href={
-              role === "manager"
-                ? r.guestLink!.replace("#", "?demo=1#")
-                : r.guestLink
-            }
-          >
-            Room {r.number} <ArrowUpRight />
-          </a>
-          <button
-            className="action"
-            onClick={async () => {
-              const url = location.origin + r.guestLink;
-              try {
-                await navigator.clipboard.writeText(url);
-                setCopied(url);
-              } catch {
-                window.prompt("Copy this guest link", url);
+        <div key={r.guestLink}>
+          <div className="linkrow">
+            <a
+              href={
+                role === "manager"
+                  ? r.guestLink!.replace("#", "?demo=1#")
+                  : r.guestLink
               }
-            }}
-          >
-            {copied === location.origin + r.guestLink ? (
-              <>
-                <Check />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy />
-                Copy link
-              </>
-            )}
-          </button>
+            >
+              Room {r.number} <ArrowUpRight />
+            </a>
+            <button
+              className="action"
+              aria-expanded={show === r.guestLink}
+              onClick={() => setShow(show === r.guestLink ? "" : r.guestLink!)}
+            >
+              QR code
+            </button>
+            <button
+              className="action"
+              onClick={async () => {
+                const url = location.origin + r.guestLink;
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setCopied(url);
+                } catch {
+                  window.prompt("Copy this guest link", url);
+                }
+              }}
+            >
+              {copied === location.origin + r.guestLink ? (
+                <>
+                  <Check />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy />
+                  Copy link
+                </>
+              )}
+            </button>
+          </div>
+          {show === r.guestLink && (
+            <div className="guestqr">
+              <QRCodeSVG
+                size={208}
+                level="M"
+                marginSize={4}
+                value={location.origin + r.guestLink}
+                title={"Guest link for room " + r.number}
+              />
+              <strong>Scan for room {r.number}</strong>
+              <p>Request service and check progress until checkout.</p>
+            </div>
+          )}
         </div>
       ))}
     </>
@@ -224,7 +248,30 @@ export function Tasks({
 }
 
 export function Guest() {
-  const [room, setRoom] = useState<Pick<Room, "number" | "category">>();
+  const [room, setRoom] = useState<
+    Pick<Room, "number" | "category"> & {
+      history: { message: string; status: string; time: string }[];
+    }
+  >();
+  const [offline, setOffline] = useState(false);
+  const seq = useRef(0);
+  async function refresh() {
+    const n = ++seq.current;
+    try {
+      const info = await api("guest");
+      if (n !== seq.current) return;
+      setRoom(info);
+      setOffline(false);
+    } catch (e) {
+      if (n !== seq.current) return;
+      const expired = e instanceof Error && e.message.includes("expired");
+      if (expired) setRoom(undefined);
+      setOffline(true);
+      setError(
+        expired ? e.message : "Unable to refresh your requests. Please retry.",
+      );
+    }
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, edit] = useState("");
@@ -240,11 +287,17 @@ export function Guest() {
     window.addEventListener("hashchange", reload);
     if (!/^#[0-9a-f-]{36}$/i.test(location.hash))
       setError("Ask reception for your room’s guest link.");
-    else
-      api("guest")
-        .then(setRoom)
-        .catch((e) => setError(e.message));
-    return () => window.removeEventListener("hashchange", reload);
+    else refresh();
+    const poll = () => {
+      if (!document.hidden && location.hash) refresh();
+    };
+    const timer = setInterval(poll, 15000);
+    window.addEventListener("focus", poll);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", poll);
+      window.removeEventListener("hashchange", reload);
+    };
   }, []);
   async function send() {
     setBusy(true);
@@ -252,10 +305,13 @@ export function Guest() {
     try {
       id.current ||= crypto.randomUUID();
       const result = await api("guest", { id: id.current, message });
+      refresh();
       confirm(
-        result.status === "done"
-          ? "Housekeeping has received your request."
-          : "Our team will review your message.",
+        result.escalated
+          ? "Your request is with the manager for review."
+          : result.status === "done"
+            ? "Housekeeping has received your request."
+            : "Our team will review your message.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -291,7 +347,6 @@ export function Guest() {
               <div className="guestbody" role="status">
                 <CircleCheck />
                 <p>{receipt}</p>
-                <blockquote>{message}</blockquote>
                 <button
                   className="action"
                   onClick={() => {
@@ -361,6 +416,25 @@ export function Guest() {
                 </button>
               </form>
             )}
+            <div className="guesthistory">
+              <div>
+                <h2>My requests</h2>
+                <button onClick={refresh}>Refresh</button>
+              </div>
+              {offline && (
+                <p role="alert">Updates paused. Tap Refresh to retry.</p>
+              )}
+              {!room.history.length && (
+                <p>Requests sent from this link will appear here.</p>
+              )}
+              {room.history.map((item, i) => (
+                <article key={i}>
+                  <small>{item.time}</small>
+                  <p>{item.message}</p>
+                  <strong>{item.status}</strong>
+                </article>
+              ))}
+            </div>
           </>
         )}
       </main>

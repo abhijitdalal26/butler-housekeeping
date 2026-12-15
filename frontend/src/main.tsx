@@ -93,6 +93,9 @@ function App() {
         const submission = body as { room: number; id: string };
         if (desk) {
           message = "Room " + submission.room + " · Request received";
+        } else if (data.escalated) {
+          message = "Room " + submission.room + " · Sent to manager";
+          setReceipt({ type: "approvals", id: submission.id });
         } else if (data.status === "review") {
           message = "Room " + submission.room + " · Sent for staff review";
           setReceipt({ type: "review", id: submission.id });
@@ -131,6 +134,7 @@ function App() {
     }
   };
   const review = board?.reviews ?? [];
+  const approvals = board?.approvals ?? [];
   const searching = !!search.trim();
   const rooms =
     board?.rooms.filter((r) =>
@@ -252,6 +256,23 @@ function App() {
             </button>
           </div>
         )}
+        {!!approvals.length && (
+          <button
+            className="review approvalbar"
+            onClick={() =>
+              open({
+                type: "approvals",
+                id: approvals.length === 1 ? approvals[0].id : undefined,
+              })
+            }
+          >
+            <Inbox />
+            <strong>{approvals.length} awaiting manager decision</strong>
+            <span className="end">
+              {supervisor ? "View" : "Decide"} <ArrowRight />
+            </span>
+          </button>
+        )}
         {!!review.length && (
           <button
             className="review"
@@ -360,7 +381,7 @@ function App() {
           {notice}
           {receipt && (
             <button onClick={() => open(receipt)}>
-              {receipt.type === "review" ? "Review" : "View room"}
+              {receipt.type === "detail" ? "View room" : "Review"}
               <ArrowRight />
             </button>
           )}

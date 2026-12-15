@@ -62,15 +62,66 @@ def allow(*roles):
     return Depends(authorize)
 
 
+def guest_room(s, stay):
+    r = s.scalar(select(Room).where(Room.stay == str(stay)))
+    if not r:
+        raise HTTPException(
+            410, "This guest link has expired. Ask reception for a new link."
+        )
+    return r
+
+
 @app.get("/api/guest")
 def guest(x_stay: Annotated[UUID, Header()]):
     with Session(db.engine) as s:
-        r = s.scalar(select(Room).where(Room.stay == str(x_stay)))
-        if not r:
-            raise HTTPException(
-                410, "This guest link has expired. Ask reception for a new link."
+        r = guest_room(s, x_stay)
+        history = []
+        work = {
+            source: (total, done)
+            for source, total, done in s.execute(
+                select(Task.source, func.count(Task.id), func.count(Task.closed))
+                .join(Request, Task.source == Request.id)
+                .where(Request.stay == r.stay)
+                .group_by(Task.source)
             )
-        return {"number": r.number, "category": r.category}
+        }
+        for req, case in s.execute(
+            select(Request, db.Escalation)
+            .join(db.GuestReceipt)
+            .outerjoin(db.Escalation)
+            .where(Request.stay == r.stay)
+            .order_by(Request.created.desc())
+        ):
+            total, done = work.get(req.id, (0, 0))
+            states = []
+            if total:
+                states.append(
+                    "Completed"
+                    if done == total
+                    else f"{done} of {total} completed"
+                    if done
+                    else "In progress"
+                )
+            if case:
+                states.append("Manager reviewed" if case.decision else "With manager")
+            if req.status == "review" or expired(req):
+                states.append("Under review")
+            if not states:
+                states.append(
+                    "Received"
+                    if req.status == "processing"
+                    else "Reviewed"
+                    if req.reason
+                    else "Instruction recorded"
+                )
+            history.append(
+                {
+                    "message": req.message,
+                    "status": " · ".join(states),
+                    "time": req.created.astimezone(db.zone).strftime("%d %b · %H:%M"),
+                }
+            )
+        return {"number": r.number, "category": r.category, "history": history}
 
 
 def conflict(message):
@@ -113,7 +164,10 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             }
             for r in s.scalars(select(Room).order_by(Room.number))
         }
+        dispatched = {}
         for t in s.scalars(select(Task).where(Task.closed == None).order_by(Task.id)):
+            if t.source:
+                dispatched.setdefault(t.source, []).append(t.description)
             rooms[t.room]["tasks"].append(
                 {
                     "id": t.id,
@@ -133,6 +187,31 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         ):
             rooms[n]["notes"].append(desc)
         reviews = []
+        approvals = []
+        cases = {}
+        if user.role != "cleaner":
+            for case, req, stay in s.execute(
+                select(db.Escalation, Request, Room.stay)
+                .join_from(db.Escalation, Request)
+                .join_from(Request, Room)
+                .where((db.Escalation.decision == None) | (Request.stay == Room.stay))
+                .order_by(db.Escalation.created)
+            ):
+                cases[req.id] = case
+                if not case.decision and user.role != "reception":
+                    approvals.append(
+                        {
+                            "id": req.id,
+                            "room": req.room,
+                            "message": req.message,
+                            "reason": case.reason,
+                            "assigned": dispatched.get(req.id, []),
+                            "previous": bool(req.stay and req.stay != stay),
+                            "received": case.created.astimezone(db.zone).strftime(
+                                "%d %b · %H:%M"
+                            ),
+                        }
+                    )
         for req, stay in s.execute(
             select(Request, Room.stay)
             .join(Room)
@@ -140,6 +219,16 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             .order_by(Request.created.desc())
         ):
             current = bool(stay and req.stay == stay)
+            case = cases.get(req.id)
+            decision = (
+                (
+                    f"{case.decision} · {case.outcome}"
+                    if case.decision
+                    else "Awaiting manager decision"
+                )
+                if case
+                else ""
+            )
             if req.status == "review" or expired(req):
                 reviews.append(
                     {
@@ -148,6 +237,8 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                         "message": req.message,
                         "reason": req.reason or "Processing interrupted.",
                         "current": current,
+                        "decision": decision,
+                        "assigned": dispatched.get(req.id, []),
                         "previous": bool(req.stay and not current),
                         "received": req.created.astimezone(db.zone).strftime(
                             "%d %b · %H:%M"
@@ -164,6 +255,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                         ),
                         "status": "review" if expired(req) else req.status,
                         "resolution": req.reason if req.status == "done" else "",
+                        "decision": decision,
                     }
                 )
         if user.role in ("cleaner", "reception"):
@@ -172,7 +264,11 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 if user.role == "reception":
                     room["outstanding"] = sum(
                         t["kind"] == "guest" for t in room["tasks"]
-                    ) + sum(m["status"] != "done" for m in room["messages"])
+                    ) + sum(
+                        m["status"] != "done"
+                        or (m["id"] in cases and not cases[m["id"]].decision)
+                        for m in room["messages"]
+                    )
                 room["messages"] = []
                 if user.role == "cleaner":
                     room["tasks"] = [
@@ -194,6 +290,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 if not user.cleaner or user.cleaner == c.id
             ],
             "reviews": reviews[::-1],
+            "approvals": approvals,
         }
 
 
@@ -219,6 +316,7 @@ def transition(s, r, kind, at):
         r.stay = None
         r.status = "dirty"
         s.add(Task(room=r.number, kind="turnover", description="Clean room"))
+        db.balance(s)
     else:
         r.stay = uid()
         r.arrival = None
@@ -259,6 +357,7 @@ def assign(id: int, data: Assignment, version: int | None = None):
         task, _ = task_room(s, id, version)
         if not s.get(Cleaner, data.cleaner):
             raise HTTPException(404, "Cleaner not found.")
+        s.execute(text("select pg_advisory_xact_lock(11283)"))
         task.cleaner = data.cleaner
         return {"ok": True}
 
@@ -305,6 +404,8 @@ class Resolution(BaseModel):
 def save(s, req, r, result):
     for desc in result.tasks:
         s.add(Task(room=r.number, source=req.id, kind="guest", description=desc))
+    if result.tasks:
+        db.balance(s)
     for desc in result.notes:
         s.add(
             Note(
@@ -326,8 +427,9 @@ class GuestMessage(BaseModel, extra="forbid"):
 
 @app.post("/api/guest")
 def guest_request(data: GuestMessage, x_stay: Annotated[UUID, Header()]):
-    info = guest(x_stay)
-    return submit(Submission(**data.model_dump(), room=info["number"]), str(x_stay))
+    with Session(db.engine) as s:
+        number = guest_room(s, x_stay).number
+    return submit(Submission(**data.model_dump(), room=number), str(x_stay))
 
 
 @app.post("/api/requests", dependencies=[allow("reception")])
@@ -347,7 +449,7 @@ def submit(data: Submission, stay: str | None = None):
                 or (stay and prev.stay != stay)
             ):
                 conflict("Submission ID already used.")
-            return {"status": prev.status}
+            return {"status": prev.status, "escalated": bool(s.get(db.Escalation, id))}
         r = lock(s, data.room, data.version)
         if stay and stay != r.stay:
             raise HTTPException(410, "This guest link has expired.")
@@ -376,22 +478,69 @@ def submit(data: Submission, stay: str | None = None):
                 status="processing",
             )
         )
+        if stay:
+            s.flush()
+            s.add(db.GuestReceipt(source=id))
     # Never hold a database connection during network inference.
-    result, reason = (
-        (None, "Daily AI limit reached.") if capped else ai.interpret(data.message)
-    )
+    routine, followup, approval = ai.route(data.message)
+    result, reason = None, ""
+    if routine:
+        result, reason = (
+            (None, "Daily AI limit reached.") if capped else ai.interpret(routine)
+        )
     with Session(db.engine) as s, s.begin():
         r = lock(s, data.room)
         req = s.get(Request, id, with_for_update=True)
         if req.status == "processing":
-            if req.stay != r.stay or not result:
+            if approval:
+                s.add(db.Escalation(source=id, reason=approval))
+            if req.stay != r.stay:
                 req.status = "review"
-                req.reason = (
-                    "Stay ended while processing." if req.stay != r.stay else reason
-                )
+                req.reason = "Stay ended while processing."
             else:
-                save(s, req, r, result)
-        return {"status": req.status}
+                if result:
+                    save(s, req, r, result)
+                else:
+                    r.version += 1
+                req.status = "review" if followup or reason else "done"
+                req.reason = " ".join(filter(None, [followup, reason]))
+        return {"status": req.status, "escalated": bool(s.get(db.Escalation, id))}
+
+
+class Escalate(BaseModel):
+    reason: Line
+
+
+@app.post("/api/requests/{id}/escalate", dependencies=[allow("supervisor")])
+def escalate(id: str, data: Escalate):
+    with Session(db.engine) as s, s.begin():
+        req = s.get(Request, id, with_for_update=True)
+        if not req:
+            raise HTTPException(404, "Request not found.")
+        if (req.status != "review" and not expired(req)) or s.get(db.Escalation, id):
+            conflict("This request is no longer available for escalation.")
+        s.add(db.Escalation(source=id, reason=data.reason))
+        req.status = "done"
+        req.reason = "Escalated · " + data.reason
+        return {"status": "escalated"}
+
+
+class Decision(BaseModel):
+    decision: Literal["Approved", "Declined"]
+    outcome: Line
+
+
+@app.post("/api/requests/{id}/decision", dependencies=[allow()])
+def decide(id: str, data: Decision):
+    with Session(db.engine) as s, s.begin():
+        case = s.get(db.Escalation, id, with_for_update=True)
+        if not case:
+            raise HTTPException(404, "Escalation not found.")
+        if case.decision:
+            conflict("A manager already decided this request.")
+        case.decision = data.decision
+        case.outcome = data.outcome
+        return {"status": case.decision}
 
 
 @app.post("/api/requests/{id}/resolve", dependencies=[allow("supervisor")])

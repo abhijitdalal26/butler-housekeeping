@@ -20,9 +20,12 @@ export type Room = {
     received: string;
     status: "done" | "review" | "processing";
     resolution: string;
+    decision: string;
   }[];
 };
 export type Review = {
+  decision: string;
+  assigned: string[];
   received: string;
   previous: boolean;
   id: string;
@@ -32,12 +35,14 @@ export type Review = {
   reason: string;
 };
 export type Board = {
+  approvals: Omit<Review, "decision" | "current">[];
   date: string;
   rooms: Room[];
   reviews: Review[];
   cleaners: { id: number; name: string }[];
 };
 export type Panel =
+  | { type: "approvals"; id?: string }
   | { type: "guest" | "queue" | "links" }
   | { type: "review"; id: string }
   | {

@@ -2,6 +2,97 @@ a {
   color: var(--ink);
   text-decoration: none;
 }
+.guestqr {
+  text-align: center;
+  padding: 14px;
+  background: white;
+}
+.guestqr svg {
+  display: block;
+  margin: auto;
+  width: min(100%, 208px);
+  height: auto;
+}
+.linkrow .action {
+  width: auto;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0 10px;
+}
+.linkrow a {
+  margin-right: auto;
+  white-space: nowrap;
+  gap: 3px;
+}
+.guesthistory {
+  margin: 22px 0;
+  overflow-wrap: anywhere;
+}
+.guesthistory > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.guesthistory h2 {
+  font: 550 25px var(--serif);
+  margin: 0;
+}
+.guesthistory button {
+  min-height: 44px;
+  color: var(--ink);
+}
+.guesthistory article {
+  padding: 16px;
+}
+.guesthistory article p {
+  margin: 8px 0;
+  color: inherit;
+}
+.guesthistory article strong {
+  color: #216248;
+}
+@media (max-width: 375px) {
+  .linkrow {
+    gap: 4px;
+  }
+  .linkrow .action {
+    padding: 0 7px;
+  }
+  .linkrow a svg,
+  .linkrow .action svg {
+    display: none;
+  }
+}
+.approvalbar {
+  background: #eaf2ec;
+  border-color: #cbded1;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+.content h2 {
+  overflow-wrap: anywhere;
+  padding-right: 8px;
+}
+.content p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .content h2 {
+    font-size: 26px;
+  }
+}
+.approvalbar strong {
+  white-space: normal;
+}
+.decisionbuttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.content .decisionbuttons button {
+  margin: 0;
+  flex: 1;
+}
 .back,
 .profile,
 .linkrow,

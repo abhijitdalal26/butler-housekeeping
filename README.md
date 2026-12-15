@@ -40,10 +40,16 @@ A missing key, ambiguous output, timeout or failed validation sends the saved me
 
 The manager can operate the whole board or preview any workspace. Direct staff links open only the relevant tools. FastAPI checks a workspace token on each staff action. Anyone can select a demo identity via GET /api/demo/{role}, including manager. Real hotel use would require authenticated staff sessions and verified guest identity.
 
-1. Open Guest on the manager dashboard. Choose an occupied room, add Extra towels and Skip cleaning today, then send. For the guest-only view use Copy link. The stay token travels in the URL fragment and goes to the API in X-Stay. It expires at checkout.
-2. In /supervisor, open the task and assign a cleaner. Use the review banner to resolve ambiguous or failed requests. The manager's Guest request button also has an Unclear example.
-3. In /cleaner, choose that profile, read the instruction and deliver the towels. Completing a delivery leaves the room occupied.
-4. In /reception, check the guest out. Assign the new turnover in /supervisor. The assigned cleaner marks it cleaned. Reception can now check in the next guest and copy a new link.
+1. In /reception, open Guest link on an occupied room. Show the QR code at check-in or copy the link into the guest's check-in message. Anyone holding the link can see requests submitted through that stay link. Use fictional data only. The stay token travels in the URL fragment and goes to the API in X-Stay. It expires at checkout.
+2. Open the link, tap Extra towels and Skip cleaning today, then send. My requests shows progress when the guest returns. The manager can also preview the guest page from the Guest card.
+3. In /supervisor, check the assigned cleaner or reassign the task. In /cleaner, choose that profile, read the instruction and deliver the towels. Completing a delivery leaves the room occupied.
+4. In /reception, check the guest out. The cleaning task gets an assignee automatically. The cleaner marks it cleaned. Reception can now check in another guest and issue a new link.
+
+## Assignment and exceptions
+
+- Each new task goes to the cleaner with the fewest open tasks. Ties favor the oldest last assignment by task ID, then the lowest cleaner ID. A PostgreSQL transaction lock serializes simultaneous allocations. Existing assignments stay in place. All demo cleaners are assumed on duty and all tasks count equally.
+- For manual escalation, submit the Unclear example. In Supervisor, review the original, choose Escalate to manager and explain why. In Manager, open the decision banner and approve or decline with a note. The decision is recorded internally. It never moves money, changes bookings or contacts guests.
+- Try “My room was not cleaned yesterday. I want a refund and fresh towels.” English rules flag the complaint for supervisor follow-up and the refund for a manager. Only a separate, clear supply request goes to the model. A manager decision and supervisor review can remain open independently, including after checkout. These rules are conservative examples, not comprehensive language understanding.
 
 For the [sample booking events](https://heybutler.io/join/intern-exercise), use the isolated tests or send one event per POST /api/booking-events with X-Workspace set to the token from GET /api/demo/manager. Staff actions use the same header. GET /api/demo/cleaner lists profiles and GET /api/demo/cleaner?cleaner=1 selects the first.
 

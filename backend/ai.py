@@ -159,6 +159,55 @@ def covers_message(message, items):
     return set(re.findall(r"\w+", remaining)) <= filler
 
 
+MANAGER = re.compile(
+    r"\b(?:refunds?|reimburse\w*|compensat\w*|discounts?|charges?|charged|billing|"
+    r"payments?|money back|waive\w*|complimentary|free|upgrades?|room changes?|"
+    r"manager|management|late check[ -]?out|early check[ -]?in)\b",
+    re.IGNORECASE,
+)
+COMPLAINT = re.compile(
+    r"\b(?:complain\w*|dirty|unhappy|broken|not cleaned|wasn['’]t cleaned|missed|terrible|unsafe)\b",
+    re.IGNORECASE,
+)
+
+
+def route(message):
+    """Only detach an unambiguous supply request from an approval request."""
+    if not MANAGER.search(message):
+        if COMPLAINT.search(message):
+            return "", "Check the guest's complaint and arrange follow-up.", ""
+        return message, "", ""
+    reason = "Guest request requires a manager decision."
+    review = (
+        "Check the complaint and arrange follow-up."
+        if COMPLAINT.search(message)
+        else ""
+    )
+    # Do not detach instructions qualified by conditions, timing or negation.
+    clause = message.strip(" .!?")
+    if review and ". " in clause:
+        prefix, last = clause.rsplit(". ", 1)
+        if COMPLAINT.search(prefix) and not MANAGER.search(prefix):
+            clause = last
+    if not re.search(
+        r"\b(?:if|unless|or|only|without|never|not|no|skip|don['’]t|room\s*\d+|for|instead|after|before)\b",
+        clause,
+        re.IGNORECASE,
+    ):
+        parts = re.split(r"\s*(?:[.,;!?]+|\band\b)\s*", clause, flags=re.IGNORECASE)
+        if len(parts) == 2:
+            for i, part in enumerate(parts):
+                item = re.sub(
+                    r"^(?:please |bring |send |i (?:want|need) |can i have |could i have )+",
+                    "",
+                    part,
+                    flags=re.IGNORECASE,
+                )
+                if SUPPLY.fullmatch(item) and MANAGER.search(parts[1 - i]):
+                    return item, review, reason
+    return "", review, reason
+
+
 def interpret(message):
     try:
         result = Result.model_validate(extract(message))

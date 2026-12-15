@@ -4,7 +4,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
-from sqlalchemy import DateTime, ForeignKey, Index, create_engine, select, text
+from sqlalchemy import DateTime, ForeignKey, Index, create_engine, func, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 load_dotenv()
@@ -62,6 +62,24 @@ class Request(Base):
     message: Mapped[str]
     status: Mapped[str]
     reason: Mapped[str] = mapped_column(default="")
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GuestReceipt(Base):
+    """Only messages submitted via a stay link are visible through that link."""
+
+    __tablename__ = "guest_receipts"
+    source: Mapped[str] = mapped_column(ForeignKey("requests.id"), primary_key=True)
+
+
+class Escalation(Base):
+    """A manager decision can stay open independently of delivery and checkout."""
+
+    __tablename__ = "escalations"
+    source: Mapped[str] = mapped_column(ForeignKey("requests.id"), primary_key=True)
+    reason: Mapped[str]
+    decision: Mapped[str | None]
+    outcome: Mapped[str | None]
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -139,6 +157,39 @@ class Event(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+def balance(s):
+    # Serialize workload reads across rooms. Never change an existing assignment.
+    s.execute(text("select pg_advisory_xact_lock(11283)"))
+    pending = list(
+        s.scalars(
+            select(Task)
+            .where(Task.closed == None, Task.cleaner == None)
+            .order_by(Task.id)
+        )
+    )
+    if not pending:
+        return
+    # On ties prefer the cleaner whose most recent task is oldest.
+    counts = {
+        i: (n, last or 0)
+        for i, n, last in s.execute(
+            select(
+                Cleaner.id,
+                func.count(Task.id).filter(Task.closed == None),
+                func.max(Task.id),
+            )
+            .outerjoin(Task, Task.cleaner == Cleaner.id)
+            .group_by(Cleaner.id)
+        )
+    }
+    for task in pending:
+        if not counts:
+            return
+        owner = min(counts, key=lambda i: (counts[i], i))
+        task.cleaner = owner
+        counts[owner] = (counts[owner][0] + 1, task.id)
+
+
 def seed(*, reset_demo=False):
     with Session(engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11280)"))
@@ -153,6 +204,7 @@ def seed(*, reset_demo=False):
             )
             s.add_all(Workspace(role="cleaner", cleaner=i) for i in range(1, 5))
         if s.scalar(select(Room).limit(1)):
+            balance(s)
             return
         s.add_all(
             [
@@ -211,3 +263,4 @@ def seed(*, reset_demo=False):
                         source=req.id, description="Skip cleaning today", expires=today
                     )
                 )
+        balance(s)

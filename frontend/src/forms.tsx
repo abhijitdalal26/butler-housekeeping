@@ -95,6 +95,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   const [tasks, setTasks] = useState("");
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
+  const [escalating, escalate] = useState(false);
   const lines = (v: string) =>
     v
       .split("\n")
@@ -186,6 +187,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                   ],
                   ["Two items", "Two pillows and a blanket, please."],
                   ["Unclear", "The usual, please."],
+                  ["Manager review", "I want a refund and fresh towels."],
                 ].map(([label, sample]) => (
                   <button
                     key={label}
@@ -218,6 +220,92 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         )}
       </>
     );
+  if (p.type === "approvals") {
+    if (!p.id)
+      return (
+        <>
+          {title("Manager decisions")}
+          {b.approvals.map((q) => (
+            <button
+              key={q.id}
+              className="row"
+              onClick={() => open({ type: "approvals", id: q.id })}
+            >
+              <strong>Room {q.room}</strong>
+              <span>
+                {q.message}
+                <br />
+                <small>{q.received}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
+          {!b.approvals.length && <p>All caught up.</p>}
+        </>
+      );
+    const q = b.approvals.find((a) => a.id === p.id);
+    if (!q) return title("Decision already recorded");
+    const decide = (decision: string) =>
+      run(
+        "requests/" + q.id + "/decision",
+        { decision, outcome: reason },
+        "Room " + q.room + " · " + decision,
+      );
+    return (
+      <>
+        {title("Decision · Room " + q.room)}
+        <small>
+          {q.received}
+          {q.previous && " · Previous stay"}
+        </small>
+        <blockquote>{q.message}</blockquote>
+        <p>{q.reason}</p>
+        {!!q.assigned.length && (
+          <p>Already dispatched · {q.assigned.join(", ")}</p>
+        )}
+        {supervisor ? (
+          <p>Waiting for a manager. Only a manager can record this decision.</p>
+        ) : (
+          <>
+            <p>
+              This records a decision only. No payment is made or message sent
+              to the guest.
+            </p>
+            <form onSubmit={(e) => e.preventDefault()}>
+              <label>
+                Decision note
+                <textarea
+                  rows={3}
+                  maxLength={800}
+                  placeholder="Reason and next steps"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <div className="decisionbuttons">
+                <button
+                  type="button"
+                  className="action"
+                  disabled={!reason.trim()}
+                  onClick={() => decide("Declined")}
+                >
+                  Decline
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!reason.trim()}
+                  onClick={() => decide("Approved")}
+                >
+                  Approve
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </>
+    );
+  }
   if (p.type === "queue")
     return (
       <>
@@ -256,58 +344,104 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         </small>
         <blockquote>{q.message}</blockquote>
         <p>{q.reason}</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(
-              "requests/" + q.id + "/resolve",
-              {
-                tasks: q.current ? lines(tasks) : [],
-                notes: q.current ? lines(notes) : [],
-                reason: hasWork ? "" : reason,
-              },
-              "Review resolved for room " + q.room,
-            );
-          }}
-        >
-          {q.current && (
-            <>
-              <label>
-                Tasks
-                <textarea
-                  rows={2}
-                  placeholder="One task per line"
-                  value={tasks}
-                  onChange={(e) => setTasks(e.target.value)}
-                />
-              </label>
-              <label>
-                Notes
-                <textarea
-                  rows={2}
-                  placeholder="One instruction per line"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          {!hasWork && (
+        {!!q.assigned.length && (
+          <p>Already dispatched · {q.assigned.join(", ")}</p>
+        )}
+        {q.decision && <p>{q.decision}</p>}
+        {escalating ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(
+                "requests/" + q.id + "/escalate",
+                { reason },
+                "Room " + q.room + " · Sent to manager",
+              );
+            }}
+          >
             <label>
-              {q.current ? "Or close without action" : "Record the outcome"}
-              <input
+              Why does this need a manager?
+              <textarea
+                rows={3}
                 maxLength={500}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Reason for closing"
               />
             </label>
-          )}
-          <button className="primary" disabled={!hasWork && !reason.trim()}>
-            <Check />
-            Resolve request
-          </button>
-        </form>
+            <button className="primary" disabled={!reason.trim()}>
+              Send to manager
+            </button>
+            <button
+              className="action"
+              type="button"
+              onClick={() => escalate(false)}
+            >
+              Back to review
+            </button>
+          </form>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(
+                "requests/" + q.id + "/resolve",
+                {
+                  tasks: q.current ? lines(tasks) : [],
+                  notes: q.current ? lines(notes) : [],
+                  reason: hasWork ? "" : reason,
+                },
+                "Review resolved for room " + q.room,
+              );
+            }}
+          >
+            {q.current && (
+              <>
+                <label>
+                  Tasks
+                  <textarea
+                    rows={2}
+                    placeholder="One task per line"
+                    value={tasks}
+                    onChange={(e) => setTasks(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Notes
+                  <textarea
+                    rows={2}
+                    placeholder="One instruction per line"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {!hasWork && (
+              <label>
+                {q.current ? "Or close without action" : "Record the outcome"}
+                <input
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Reason for closing"
+                />
+              </label>
+            )}
+            <button className="primary" disabled={!hasWork && !reason.trim()}>
+              <Check />
+              Resolve request
+            </button>
+            {!q.decision && !hasWork && (
+              <button
+                type="button"
+                className="action"
+                onClick={() => escalate(true)}
+              >
+                Escalate to manager
+              </button>
+            )}
+          </form>
+        )}
       </>
     );
   }
@@ -527,12 +661,15 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                   ? "Needs review"
                   : v.status === "processing"
                     ? "Processing"
-                    : v.resolution
-                      ? "Closed"
-                      : "Processed"}
+                    : v.decision === "Awaiting manager decision"
+                      ? "With manager"
+                      : v.resolution
+                        ? "Closed"
+                        : "Processed"}
               </small>
               {v.text}
               {v.resolution && <small>{v.resolution}</small>}
+              {v.decision && <small>Manager · {v.decision}</small>}
             </blockquote>
           ))}
         </details>
