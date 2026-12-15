@@ -26,21 +26,25 @@ async def startup(app):
 app = FastAPI(lifespan=startup)
 
 
-def add_team_job(team, t, priority, started):
+def team_label(t):
     # Share categories only. Free-text requests can include guest details.
+    if t.kind == "turnover":
+        return "Room turnover"
     categories = [
         label
         for label, pattern in manager.TOPICS.items()
-        if re.search(pattern, t.description, re.I)
+        if re.search(pattern, t.description, re.IGNORECASE)
     ]
+    return ", ".join(categories) or "Guest service"
+
+
+def add_team_job(team, t, priority, started):
     owner = team.setdefault(t.cleaner, {"id": None, "name": "Unassigned", "jobs": []})
     owner["jobs"].append(
         {
             "id": t.id,
             "room": t.room,
-            "label": "Room turnover"
-            if t.kind == "turnover"
-            else ", ".join(categories) or "Guest service",
+            "label": team_label(t),
             "started": started,
             "priority": priority is not None,
         }
@@ -68,7 +72,32 @@ def enter(
                 .order_by(Task.id)
             ):
                 add_team_job(team, task, priority, started is not None)
-            return {"cleaners": cleaners, "team": list(team.values())}
+            midnight = datetime.combine(now().date(), time.min, tzinfo=db.zone)
+            completed = [
+                {
+                    "id": task.id,
+                    "room": task.room,
+                    "label": team_label(task),
+                    "owner": team[task.cleaner]["name"]
+                    if role == "cleaner"
+                    else role.capitalize(),
+                    "finished": task.closed.astimezone(db.zone).strftime("%H:%M"),
+                }
+                for task, role in s.execute(
+                    select(Task, db.JobCompletion.role)
+                    .join(db.JobCompletion, db.JobCompletion.task == Task.id)
+                    .where(
+                        Task.closed >= midnight,
+                        Task.closed < midnight + timedelta(days=1),
+                    )
+                    .order_by(Task.closed.desc(), Task.id.desc())
+                )
+            ]
+            return {
+                "cleaners": cleaners,
+                "team": list(team.values()),
+                "completed": completed,
+            }
         w = s.scalar(
             select(db.Workspace).where(
                 db.Workspace.role == role, db.Workspace.cleaner == cleaner
@@ -1085,7 +1114,7 @@ def dispatch(data: Dispatch):
             db.balance(s, [t.id for t in jobs])
         names = {c.id: c.name for c in s.scalars(select(Cleaner))}
         if any(t.cleaner not in names for t in jobs):
-            conflict("No cleaner is available. Check the board.")
+            conflict("No housekeeper is available. Check the board.")
         return {
             "assignments": [{"room": t.room, "cleaner": names[t.cleaner]} for t in jobs]
         }

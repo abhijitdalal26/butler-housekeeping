@@ -64,12 +64,12 @@ export function JobHistory({ board }: { board: Board }) {
         </label>
         {role !== "cleaner" && (
           <label>
-            Assigned cleaner
+            Assigned housekeeper
             <select
               value={cleaner}
               onChange={(e) => setCleaner(e.target.value)}
             >
-              <option value="">All cleaners</option>
+              <option value="">All housekeepers</option>
               {board.cleaners.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -114,7 +114,7 @@ export function JobHistory({ board }: { board: Board }) {
               </span>
               <span>
                 {role !== "cleaner" &&
-                  "Assigned to " + (job.assignee || "no cleaner") + " · "}
+                  "Assigned to " + (job.assignee || "no housekeeper") + " · "}
                 Marked done by {job.completedBy}
               </span>
             </article>

@@ -237,40 +237,151 @@ a {
   font-weight: 600;
   padding: 12px 14px;
 }
+.housekeeping {
+  max-width: 1120px;
+  padding-bottom: 48px;
+}
+.house-intro, .team-heading, .team-column h3, .team-column article div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.house-intro, .team-heading {
+  justify-content: space-between;
+}
+.house-intro {
+  background: #f7ecd9;
+  border-radius: 20px;
+  margin: 28px 0 4px;
+  padding: 0 5% 0 3%;
+}
+.house-intro svg {
+  height: auto;
+  stroke-width: 1;
+  width: clamp(108px, 19vw, 206px);
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+      .house-intro .waving-hand { transform-origin: 165px 108px; animation: wave 5s ease-in-out infinite; }
+      @keyframes wave {
+        0%, 30%, 100% { transform: rotate(0); }
+        6%, 18% { transform: rotate(10deg); }
+        12%, 24% { transform: rotate(-9deg); }
+      }
+    }
+.house-intro h1 {
+  font-size: clamp(26px, 5vw, 48px);
+  letter-spacing: -.045em;
+}
+.house-intro p {
+  margin: 9px 0;
+  color: #596154;
+}
+.profiles, .team-board {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .profile small {
-  font-size: 12px;
+  display: block;
+  font-size: 13px;
   color: var(--muted);
-  white-space: nowrap;
-  margin-left: auto;
+  font-weight: 400;
+  margin-top: 2px;
 }
-.profile small + svg {
-  margin-left: 0;
+.team-overview { padding: 0; }
+.team-heading {
+  margin: 34px 0 16px;
+  flex-wrap: wrap;
 }
-.team-overview h2 {
-  margin: 30px 0 0;
-  font-size: 22px;
+.team-heading h2 {
+  font: 500 30px/1 var(--serif);
+  letter-spacing: -1px;
+  margin: 0;
 }
-.team-overview [data-status]::before {
+.team-heading .last-updated {
+  margin: 0;
+}
+.needs-owner {
+  background: #fff0db;
+  padding: 12px;
+  border-radius: 12px;
+}
+.team-board {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.team-column {
+  --accent: #ac6520;
+  background: #f3eee5;
+  padding: 12px;
+  border-radius: 18px;
+}
+.team-column:nth-child(2) {
+  --accent: #366da0;
+  background: #eaf0f5;
+}
+.team-column:nth-child(3) {
+  --accent: #277351;
+  background: #e6f0e9;
+}
+.team-column h3 {
+  margin: 3px 4px 14px;
+  font-size: 16px;
+}
+.team-column h3::before {
   content: "";
-  display: inline-block;
   width: 9px;
   height: 9px;
-  margin-right: 8px;
   border-radius: 50%;
-  background: #a95821;
+  background: var(--accent);
 }
-.team-overview [data-status="In progress"]::before {
-  background: #228359;
+.team-column h3 span {
+  margin-left: auto;
+  background: #ffffffbf;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 13px;
 }
-.team-overview [data-status="Assigned"]::before {
-  background: #476da7;
+.team-column > p {
+  color: #58655f;
+  text-align: center;
+  padding: 18px 0;
 }
-.team-overview .team-list > div {
-  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+.team-column article b { font-size: 17px; }
+.team-column article p { margin: 4px 0 14px; color: #535f59; }
+.team-column article div { font-size: 13px; font-weight: 600; }
+.team-column time { margin-left: auto; color: var(--ink); }
+.team-tabs { display: none; }
+@media (max-width: 960px) {
+  .profiles { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .profiles .profile { margin: 0; }
 }
-.team-overview .team-list small {
-  text-align: right;
-  font-weight: 600;
+@media (max-width: 760px) {
+  .team-board { display: block; }
+  .team-column[data-active="false"] { display: none; }
+  .team-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    margin-bottom: 10px;
+    padding: 4px;
+    background: #eeede7;
+    border-radius: 14px;
+  }
+  .team-tabs button {
+    min-height: 48px;
+    flex-direction: column;
+    font-size: 12px;
+    gap: 1px;
+    border-radius: 11px;
+  }
+  .team-tabs button[aria-pressed="true"] { background: var(--ink); color: white; }
+  .team-heading { margin: 26px 0 12px; }
+  .team-heading h2 { font-size: 25px; }
+  .house-intro { margin-top: 16px; padding: 0 0 0 4%; }
+  .profiles .profile { padding: 11px 8px; font-size: 13px; gap: 6px; }
+  .profiles .profile .avatar { width: 30px; height: 30px; flex-shrink: 0; }
+  .profiles .profile svg { display: none; }
 }
 .profile .avatar {
   width: 39px;

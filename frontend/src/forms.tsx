@@ -569,7 +569,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   if (p.type === "assign")
     return (
       <>
-        {title(selected?.cleaner ? "Reassign cleaner" : "Assign cleaner")}
+        {title(selected?.cleaner ? "Reassign housekeeper" : "Assign housekeeper")}
         <p>
           Room {n} · {selected?.description ?? r.category}
         </p>
@@ -682,7 +682,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       {desk && r.status === "dirty" && (
         <p>
           {b.cleaners.find((c) => c.id === r.tasks[0]?.cleaner)?.name ??
-            "No cleaner assigned"}{" "}
+            "No housekeeper assigned"}{" "}
           · {r.tasks[0]?.started ? "Cleaning in progress" : "Cleaning pending"}
         </p>
       )}
@@ -713,14 +713,14 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
               >
                 {t.cleaner ? (
                   <>
-                    <span>Assigned cleaner</span>
+                    <span>Assigned housekeeper</span>
                     {b.cleaners.find((c) => c.id === t.cleaner)?.name}
                     <ChevronDown />
                   </>
                 ) : (
                   <>
                     <UserRoundPlus />
-                    Assign cleaner
+                    Assign housekeeper
                     <ChevronRight />
                   </>
                 )}

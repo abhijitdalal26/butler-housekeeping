@@ -642,6 +642,17 @@ def test_progress_and_reassignment(client):
     assert client.post(url + "/start", headers=wrong).is_success
     assert client.post(url + "/complete", headers=wrong).is_success
     assert team_job() is None
+    done = client.get("/api/demo/cleaner").json()["completed"]
+    (entry,) = [job for job in done if job["id"] == task["id"]]
+    assert set(entry) == {"id", "room", "label", "owner", "finished"}
+    assert (
+        entry["owner"]
+        == client.get("/api/board", headers=wrong).json()["cleaners"][0]["name"]
+    )
+    assert (
+        entry["finished"]
+        == client.get("/api/history", headers=wrong).json()["jobs"][0]["finished"]
+    )
     assert room(client, 104)["completed"][0]["id"] == task["id"]
     assert client.post(url + "/start", headers=wrong).status_code == 409
     assert client.post("/api/rooms/104/checkout").is_success

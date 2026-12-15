@@ -232,8 +232,8 @@ function App() {
             <label className="search">
               <Search />
               <input
-                aria-label="Search by room, category or cleaner"
-                placeholder={desk ? "Room or category" : "Room or cleaner"}
+                aria-label="Search by room, category or housekeeper"
+                placeholder={desk ? "Room or category" : "Room or housekeeper"}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -339,7 +339,7 @@ function App() {
           <>
             {supervisor && !searching && (
               <details className="loads">
-                <summary>Cleaner workloads</summary>
+                <summary>Housekeeper workloads</summary>
                 {board.cleaners.map((c) => {
                   const jobs = rooms
                     .flatMap((r) => r.tasks)
@@ -597,7 +597,7 @@ function Card({ r, board, open, run, busy }: Props) {
           ) : (
             <button className="action filled" onClick={assign}>
               <UserRoundPlus />
-              Assign cleaner
+              Assign housekeeper
             </button>
           )}
         </>
@@ -630,7 +630,7 @@ function Card({ r, board, open, run, busy }: Props) {
                     </span>
                     <small>
                       {board.cleaners.find((c) => c.id === task.cleaner)
-                        ?.name ?? "Assign cleaner"}{" "}
+                        ?.name ?? "Assign housekeeper"}{" "}
                       ▾
                     </small>
                   </button>

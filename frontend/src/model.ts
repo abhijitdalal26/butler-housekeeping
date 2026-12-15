@@ -79,7 +79,7 @@ export type Run = (
 ) => Promise<boolean>;
 const [section, profile] = location.pathname.split("/").slice(1);
 export const role = section || "manager";
-const label = role[0].toUpperCase() + role.slice(1);
+const label = role === "cleaner" ? "Housekeeping" : role[0].toUpperCase() + role.slice(1);
 document.title = label + " · Butler";
 const legacyId = new URLSearchParams(location.search).get("id");
 let cleanerId: number | undefined;

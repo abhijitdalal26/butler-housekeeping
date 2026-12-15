@@ -207,7 +207,7 @@ export function ManagerChat({
                       {!!actions.length && (
                         <div className="clean-actions">
                           <p>
-                            Move pending cleaning to the top of each cleaner’s
+                            Move pending cleaning to the top of each housekeeper’s
                             list.
                           </p>
                           {actions.map((target) => (

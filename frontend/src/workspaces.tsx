@@ -24,6 +24,7 @@ import {
   Run,
 } from "./model";
 
+import { Housekeeper } from "./Housekeeper";
 import { JobHistory } from "./history";
 
 export function Back() {
@@ -54,7 +55,7 @@ function Header() {
 export function Workspaces({ choose }: { choose: () => void }) {
   const links = [
     ["Supervisor", "Assign & review", "/supervisor"],
-    ["Cleaner", "My tasks", "/cleaner"],
+    ["Housekeeper", "My tasks", "/cleaner"],
     ["Reception", "Check in & out", "/reception"],
     ["Guest", "Request service", ""],
   ];
@@ -77,9 +78,20 @@ export function Workspaces({ choose }: { choose: () => void }) {
   );
 }
 
+type TeamCard = {
+  id: number;
+  room: number;
+  label: string;
+  owner: string;
+  priority?: boolean;
+  finished?: string;
+};
+type Roster = Pick<Board, "cleaners" | "team"> & { completed: TeamCard[] };
+
 export function Picker({ children }: { children: React.ReactNode }) {
   const [selected, setSelected] = useState(false);
-  const { data, failure, updated, refresh } = useSnapshot<Pick<Board, "cleaners" | "team">>(
+  const [tab, setTab] = useState("Assigned");
+  const { data, failure, updated, refresh } = useSnapshot<Roster>(
     selected ? null : "demo/cleaner",
   );
   const people = data?.cleaners;
@@ -87,59 +99,85 @@ export function Picker({ children }: { children: React.ReactNode }) {
     if (people && selectCleaner(people)) setSelected(true);
   }, [people]);
   if (selected) return <>{children}</>;
-  const jobs = (data?.team ?? []).flatMap((person) =>
-    person.jobs.map((job) => ({
-      ...job,
-      owner: person.name,
-      status: person.id == null ? "Unassigned" : job.started ? "In progress" : "Assigned",
-    })),
-  ).sort((a, b) => Number(b.priority) - Number(a.priority) || a.room - b.room);
+
+  const jobs = (data?.team ?? [])
+    .flatMap((person) =>
+      person.jobs.map((job) => ({ ...job, owner: person.name, assigned: person.id != null })),
+    )
+    .sort((a, b) => Number(b.priority) - Number(a.priority) || a.room - b.room);
+  const unassigned = jobs.filter((job) => !job.assigned);
+  const groups: Record<string, TeamCard[]> = {
+    Assigned: jobs.filter((job) => job.assigned && !job.started),
+    "In progress": jobs.filter((job) => job.started),
+    "Completed today": data?.completed ?? [],
+  };
   return (
     <>
       <Header />
-      <main className="narrow">
-        <h1>Choose your profile</h1>
-        <p>View your assigned rooms and deliveries.</p>
+      <main className="wrap housekeeping">
+        <div className="house-intro">
+          <div>
+            <h1>Housekeeping</h1>
+            <p>Select your profile</p>
+          </div>
+          <Housekeeper />
+        </div>
         {failure && (
           <button className="action" onClick={refresh}>
             Couldn’t refresh the team. Retry
           </button>
         )}
-        {!people ? (
-          "Loading team…"
-        ) : (
-          people.map((c) => (
+        <div className="profiles">
+          {people ? people.map((c) => (
             <a key={c.id} className="profile" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
-              {c.name}
-              <small>{data?.team?.find((p) => p.id === c.id)?.jobs.length ?? 0} open</small>
+              <span>
+                {c.name}
+                <small>{data?.team?.find((p) => p.id === c.id)?.jobs.length ?? 0} open</small>
+              </span>
               <ChevronRight />
             </a>
-          ))
-        )}
-        {data?.team && (
+          )) : "Loading team…"}
+        </div>
+        {data && (
           <section className="team-overview">
-            <h2>Team tasks</h2>
-            <LastUpdated at={updated} />
-            {!jobs.length && <p>All caught up. No open tasks.</p>}
-            {["In progress", "Assigned", "Unassigned"].map((status) => {
-              const group = jobs.filter((job) => job.status === status);
-              if (!group.length) return null;
-              return (
-                <article className="team-list" key={status}>
-                  <strong data-status={status}>{status} · {group.length}</strong>
-                  {group.map((job) => (
-                    <div key={job.id}>
-                      <span>
-                        <b>Room {job.room}</b> · {job.label}
-                        {job.priority && <strong className="priority-label">Priority cleaning</strong>}
-                      </span>
-                      {status !== "Unassigned" && <small>{job.owner}</small>}
-                    </div>
+            <div className="team-heading">
+              <h2>Team overview</h2>
+              <LastUpdated at={updated} />
+            </div>
+            {unassigned.length > 0 && (
+              <p className="needs-owner">
+                <b>Unassigned</b> · {unassigned.map((j) => "Room " + j.room + " — " + j.label).join(", ")}
+              </p>
+            )}
+            <div className="team-tabs" role="group" aria-label="Task status">
+              {Object.entries(groups).map(([name, tasks]) => (
+                <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                  {name === "Completed today" ? "Completed" : name}
+                  <b>{tasks.length}</b>
+                </button>
+              ))}
+            </div>
+            <div className="team-board">
+              {Object.entries(groups).map(([name, tasks]) => (
+                <section key={name} className="team-column" data-active={name === tab}>
+                  <h3>{name} <span>{tasks.length}</span></h3>
+                  {!tasks.length && <p>No tasks {name.toLowerCase()}.</p>}
+                  {tasks.map((job) => (
+                    <article key={job.id}>
+                      <b>Room {job.room}</b>
+                      {job.priority && <strong className="priority-label">Priority cleaning</strong>}
+                      <p>{job.label}</p>
+                      <div>
+                        <i className="avatar">{initials(job.owner)}</i>
+                        {job.owner}
+                        {job.finished && <time>{job.finished}</time>}
+                      </div>
+                    </article>
                   ))}
-                </article>
-              );
-            })}
+                </section>
+              ))}
+            </div>
           </section>
         )}
       </main>
@@ -158,10 +196,10 @@ export function Tasks({
 }) {
   const person = board.cleaners[0];
   const [tab, setTab] = useState<
-    "Pending" | "In progress" | "Completed" | "Team"
+    "Assigned" | "In progress" | "Completed" | "Team"
   >(
     board.rooms.some((r) => r.tasks.some((t) => !t.started))
-      ? "Pending"
+      ? "Assigned"
       : "In progress",
   );
   const jobs = board.rooms.flatMap((r) => r.tasks);
@@ -188,7 +226,7 @@ export function Tasks({
       </a>
       {tab === "Team" ? (
         <>
-          <h1>Team tasks</h1>
+          <h1>Team overview</h1>
           <p>All open jobs · View only</p>
         </>
       ) : (
@@ -201,7 +239,7 @@ export function Tasks({
         </>
       )}
       <div className="job-tabs" role="group" aria-label="Filter jobs">
-        {(["Pending", "In progress", "Completed", "Team"] as const).map(
+        {(["Assigned", "In progress", "Completed", "Team"] as const).map(
           (label) => (
             <button
               key={label}
@@ -209,7 +247,7 @@ export function Tasks({
               onClick={() => setTab(label)}
             >
               {label}
-              {label === "Pending"
+              {label === "Assigned"
                 ? " " + (count - active)
                 : label === "In progress"
                   ? " " + active
@@ -248,7 +286,7 @@ export function Tasks({
                     )}
                   </span>
                   <small className={job.started ? "working" : ""}>
-                    {job.started ? "In progress" : "Pending"}
+                    {worker.id == null ? "Unassigned" : job.started ? "In progress" : "Assigned"}
                   </small>
                 </div>
               ))}
@@ -259,7 +297,7 @@ export function Tasks({
       ) : (
         <>
           {count > 0 && !rooms.length && (
-            <p>No {tab === "Pending" ? "pending jobs" : "jobs in progress"}.</p>
+            <p>No {tab === "Assigned" ? "assigned jobs" : "jobs in progress"}.</p>
           )}
           {!count && (
             <div className="caught">

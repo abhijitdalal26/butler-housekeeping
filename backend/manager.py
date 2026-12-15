@@ -119,7 +119,7 @@ def answer(q: Report, board: dict, jobs: list) -> str:
         or q.cleaner.casefold() in (name.casefold(), name.split()[0].casefold())
     ]
     if not owners:
-        return "I couldn't match that cleaner. Try " + ", ".join(names.values()) + "."
+        return "I couldn't match that housekeeper. Try " + ", ".join(names.values()) + "."
     numbers = {r["number"] for r in rooms}
     if q.topic == "completed":
         matches = [

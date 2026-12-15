@@ -24,17 +24,17 @@ const badges = {
   auto: {
     icon: Workflow,
     label: "Auto-assigned",
-    description: "The system chose a cleaner based on open jobs.",
+    description: "The system chose a housekeeper based on open jobs.",
   },
   manual: {
     icon: UserCheck,
     label: "Staff assigned",
-    description: "A staff member chose the first cleaner for this task.",
+    description: "A staff member chose the first housekeeper for this task.",
   },
   reassigned: {
     icon: ArrowRightLeft,
     label: "Reassigned",
-    description: "A staff member switched the task to a different cleaner.",
+    description: "A staff member switched the task to a different housekeeper.",
   },
 } as const;
 
@@ -89,7 +89,7 @@ export function BadgeGuide() {
         <div>
           <dt className="priority-label">Priority cleaning</dt>
           <dd>
-            A manager moved this room to the top of the cleaner’s pending list.
+            A manager moved this room to the top of the housekeeper’s pending list.
           </dd>
         </div>
       </dl>
