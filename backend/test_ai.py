@@ -5,6 +5,30 @@ import pytest
 from . import ai
 
 
+@pytest.mark.parametrize(
+    "statuses", [[200], [429, 200], [401, 403, 200], [429] * 3, [400]]
+)
+def test_groq_failover(monkeypatch, statuses):
+    monkeypatch.setenv("AI_API_KEY", "a")
+    monkeypatch.setenv("AI_API_KEY_BACKUP_1", "b")
+    monkeypatch.setenv("AI_API_KEY_BACKUP_2", "c")
+    attempts = []
+
+    def post(url, headers, json, timeout):
+        status = statuses[len(attempts)]
+        attempts.append(headers["Authorization"])
+        return ai.httpx.Response(status, json={}, request=ai.httpx.Request("POST", url))
+
+    monkeypatch.setattr(ai.httpx, "post", post)
+    base = "https://api.groq.com/openai/v1"
+    if statuses[-1] == 200:
+        assert ai._post(base, "/chat/completions", {}) == {}
+    else:
+        with pytest.raises(ai.httpx.HTTPStatusError):
+            ai._post(base, "/chat/completions", {})
+    assert attempts == ["Bearer a", "Bearer b", "Bearer c"][: len(statuses)]
+
+
 @pytest.mark.parametrize("provider", ["openai", "compatible"])
 def test_provider(provider, monkeypatch):
     monkeypatch.setenv("AI_PROVIDER", provider)

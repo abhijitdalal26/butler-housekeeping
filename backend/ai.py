@@ -101,14 +101,32 @@ def extract(message: str):
     return structured(message, PROMPT, Extraction)
 
 
-def structured(message: str, prompt: str, schema: type[BaseModel]):
+def _post(base, path, payload):
     key = os.getenv("AI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Missing key")
+    keys = [key]
+    if base == "https://api.groq.com/openai/v1":
+        for i in (1, 2):
+            backup = os.getenv(f"AI_API_KEY_BACKUP_{i}", "").strip()
+            if backup and backup not in keys:
+                keys.append(backup)
+    for index, credential in enumerate(keys):
+        response = httpx.post(
+            base + path,
+            headers={"Authorization": "Bearer " + credential},
+            json=payload,
+            timeout=12,
+        )
+        if response.status_code in (401, 403, 429) and index + 1 < len(keys):
+            continue
+        return response.raise_for_status().json()
+
+
+def structured(message: str, prompt: str, schema: type[BaseModel]):
     base = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     provider = os.getenv("AI_PROVIDER", "openai")
     model = os.getenv("AI_MODEL", "gpt-4.1-mini")
-    headers = {"Authorization": "Bearer " + key}
     if provider == "openai":
         payload = {
             "model": model,
@@ -124,11 +142,7 @@ def structured(message: str, prompt: str, schema: type[BaseModel]):
                 }
             },
         }
-        response = (
-            httpx.post(base + "/responses", headers=headers, json=payload, timeout=12)
-            .raise_for_status()
-            .json()
-        )
+        response = _post(base, "/responses", payload)
         raw = next(
             part["text"]
             for item in response["output"]
@@ -144,13 +158,7 @@ def structured(message: str, prompt: str, schema: type[BaseModel]):
             ],
             "response_format": {"type": "json_object"},
         }
-        response = (
-            httpx.post(
-                base + "/chat/completions", headers=headers, json=payload, timeout=12
-            )
-            .raise_for_status()
-            .json()
-        )
+        response = _post(base, "/chat/completions", payload)
         raw = response["choices"][0]["message"]["content"]
     else:
         raise ValueError("Unsupported provider")
