@@ -8,6 +8,8 @@ Butler Housekeeping is a mobile-friendly dashboard for ten fictional hotel rooms
 
 ## Technical overview
 
+![Five role-specific views share a React frontend and FastAPI backend on Vercel. FastAPI connects to Groq and Neon PostgreSQL.](docs/butler-architecture.png)
+
 React and TypeScript render the five views. They all use the same Python FastAPI service and PostgreSQL database. The live deployment runs on Vercel with Neon PostgreSQL and Groq. Only the server calls the model.
 
 | Where to look | Responsibility |
