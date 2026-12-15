@@ -470,6 +470,8 @@ function Card({ r, board, open, run, busy }: Props) {
     t = r.tasks[0],
     person = board.cleaners.find((c) => c.id === t?.cleaner);
   const detail = () => open({ type: "detail", room: n });
+  const reviews = board.reviews.filter((q) => q.room === n && q.current);
+  const decisions = board.approvals.filter((q) => q.room === n && !q.previous);
   const assign = () =>
     open({ type: "assign", room: n, task: t.id, version: r.version });
   return (
@@ -484,6 +486,23 @@ function Card({ r, board, open, run, busy }: Props) {
         <span>{r.category}</span>
         <ChevronRight />
       </button>
+      {role === "manager" && decisions.length > 0 && (
+        <button
+          className="room-alert decision"
+          onClick={() => open({ type: "approvals", id: decisions[0].id })}
+        >
+          <Inbox /> Decision needed · {decisions.length} <ChevronRight />
+        </button>
+      )}
+      {reviews.length > 0 && (
+        <button
+          className="room-alert"
+          onClick={() => open({ type: "review", id: reviews[0].id })}
+        >
+          <Inbox /> Needs review{reviews.length > 1 && " · " + reviews.length}
+          <ChevronRight />
+        </button>
+      )}
       {r.arrival && (
         <div className="arrival">
           <Clock3 />
@@ -650,23 +669,9 @@ function Card({ r, board, open, run, busy }: Props) {
             {(r.tasks.length > 2 || r.notes.length > 2) && (
               <button onClick={detail}>View all tasks and notes →</button>
             )}
-            {board.reviews.some((q) => q.room === n && q.current) && (
-              <button
-                onClick={() =>
-                  open({
-                    type: "review",
-                    id: board.reviews.find((q) => q.room === n && q.current)!
-                      .id,
-                  })
-                }
-              >
-                <Inbox />
-                Needs review
-              </button>
-            )}
             {!t &&
               !r.notes.length &&
-              !board.reviews.some((q) => q.room === n && q.current) && (
+              !reviews.length && !decisions.length && (
                 <span>No open requests</span>
               )}
           </div>

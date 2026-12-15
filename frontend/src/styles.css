@@ -322,6 +322,23 @@ article + article {
   text-align: left;
   min-height: 40px;
 }
+.room-alert {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  gap: 8px;
+  border-radius: 9px;
+  color: #814509;
+  background: #fff1db;
+}
+.room-alert.decision {
+  background: #fbe9e4;
+  color: #90351f;
+}
+.room-alert svg:last-child {
+  margin-left: auto;
+}
 .room strong {
   font-size: 28px;
   font-weight: 660;
