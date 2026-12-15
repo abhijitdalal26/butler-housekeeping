@@ -6,7 +6,7 @@ The brief sets the deliverables. The technical, interaction and hosting choices 
 
 ## What a good shift looks like
 
-A supervisor can spot an unassigned room with an arrival today. A cleaner can see the room, instructions and next action on a phone. A guest can ask for multiple things in one message. The next shift can tell what happened even if AI processing failed.
+A supervisor can spot an unassigned room with an arrival today. A housekeeper can see the room, instructions and next action on a phone. A guest can ask for multiple things in one message. The next shift can tell what happened even if AI processing failed.
 
 ## One application
 
@@ -20,13 +20,13 @@ A supervisor can spot an unassigned room with an arrival today. A cleaner can se
 
 Open directly on Housekeeping. Header shows the demo property, today's date and Guest request. A Needs review row with a count appears when relevant. Tap it to see unresolved messages. Show counts in group headings, avoiding duplicate metric cards.
 
-Desktop uses three columns in work order, Dirty, Occupied, Ready. Mobile uses one vertical list with the same headings and compact sticky jump links with counts. Show all ten rooms without horizontal scrolling. Cards lead with room number, arrival indicator, cleaner or Unassigned, open work and important instructions. Show one primary action based on room status. Tapping the body opens details in a mobile bottom sheet or desktop side panel. Keep the focused room visible after a move and announce the change.
+Desktop uses three columns in work order, Dirty, Occupied, Ready. Mobile uses one vertical list with the same headings and compact sticky jump links with counts. Show all ten rooms without horizontal scrolling. Cards lead with room number, arrival indicator, housekeeper or Unassigned, open work and important instructions. Show one primary action based on room status. Tapping the body opens details in a mobile bottom sheet or desktop side panel. Keep the focused room visible after a move and announce the change.
 
 Use warm off-white, white cards, fine borders, near-black actions and a restrained serif title. Use system sans-serif for all controls and room numbers. Pair amber, blue and green with explicit Dirty, Occupied and Ready labels. Give review items a distinct icon and text. Aim for 44 px touch targets, visible keyboard focus, sufficient contrast, escape to close and focus return. Use [Butler's mobile examples](https://heybutler.io/hotel-mobile-app) for hierarchy.
 
 | Starting point | Interaction | Result |
 |---|---|---|
-| Dirty room | Assign, then tap a seeded cleaner | Show the cleaner immediately after save. Allow reassignment. |
+| Dirty room | Assign, then tap a seeded housekeeper | Show the housekeeper immediately after save. Allow reassignment. |
 | Assigned dirty room | Mark cleaned | Complete the turnover task and move to Ready. Show confirmation. |
 | Occupied room | Check out, then confirm room number | Move to Dirty and create one unassigned turnover task. |
 | Ready room details | Check in demo guest | Start a fresh fictional stay, clear the upcoming arrival and return to Occupied. This keeps the public demo repeatable without a global reset. |
@@ -38,13 +38,13 @@ On first load show skeletons. Empty groups state what is clear. Failed loads off
 
 ## Data and rules
 
-Seed 101–110 across all statuses with fictional cleaners, an occupied 101, a ready 102, a dirty 103 and at least one arrival today. Use one configurable hotel timezone, default Asia/Kolkata. Store timestamps in UTC.
+Seed 101–110 across all statuses with fictional housekeepers, an occupied 101, a ready 102, a dirty 103 and at least one arrival today. Use one configurable hotel timezone, default Asia/Kolkata. Store timestamps in UTC.
 
 | Record | Essential information |
 |---|---|
 | Room | Number, status, current stay identifier, next arrival date, version |
-| Cleaner | ID and display name |
-| Task | Room, stay if applicable, kind (turnover or guest), description, optional cleaner, completion time, source request |
+| Housekeeper | ID and display name |
+| Task | Room, stay if applicable, kind (turnover or guest), description, optional housekeeper, completion time, source request |
 | Request | Submission ID, room, stay, original text, processing status, reason, timestamps |
 | Note | Request, room, stay, text and optional local expiry date |
 | Booking event (stretch) | Unique event ID, room, type and occurrence time |
@@ -53,7 +53,7 @@ The API owns room state. Lock the room and validate expected version before a tr
 
 API outline under /api
 
-- GET /board returns rooms, cleaners, work, notes and review items for this small demo.
+- GET /board returns rooms, housekeepers, work, notes and review items for this small demo.
 - POST /rooms/{number}/checkout, PATCH /tasks/{id}/assignee and POST /tasks/{id}/complete implement staff actions.
 - POST /rooms/{number}/demo-checkin accepts only Ready rooms and creates a fresh stay identifier.
 - POST /requests accepts an occupied room, submission UUID and message. POST /requests/{id}/resolve records staff corrections atomically.

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810" width="1440" height="810">
+  <title>Butler AI · System architecture</title>
+  <desc>Guest, Reception, Housekeeper, Supervisor and Manager share a React frontend and a Python FastAPI backend on Vercel. The backend connects to Groq and Neon PostgreSQL.</desc>
+  <style>
+    text { font: 600 27px "Segoe UI", sans-serif; text-anchor: middle; fill: #163f35 }
+    .detail { font-size: 23px; font-weight: 500 }
+    .line { fill: none; stroke: #527d72; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <rect width="1440" height="810" fill="#fbfcfa"/>
+  <text x="720" y="70" style="font-size:42px;font-weight:700">Butler AI · System architecture</text>
+  <g fill="white" stroke="#abc7bd" stroke-width="2">
+    <rect x="58" y="113" width="236" height="75" rx="16"/>
+    <rect x="330" y="113" width="236" height="75" rx="16"/>
+    <rect x="602" y="113" width="236" height="75" rx="16"/>
+    <rect x="874" y="113" width="236" height="75" rx="16"/>
+    <rect x="1146" y="113" width="236" height="75" rx="16"/>
+  </g>
+  <text x="176" y="160">Guest</text>
+  <text x="448" y="160">Reception</text>
+  <text x="720" y="160">Housekeeper</text>
+  <text x="992" y="160">Supervisor</text>
+  <text x="1264" y="160">Manager</text>
+  <rect x="350" y="260" width="740" height="342" rx="16" fill="#f0f7f2" stroke="#9abdb0" stroke-width="2" stroke-dasharray="9 6"/>
+  <text x="420" y="297" style="font-size:21px;fill:#446c62">Vercel</text>
+  <path class="line" d="M176 189V226H1264V189 M448 189V226 M992 189V226 M720 189V302 m-8-9 8 9 8-9"/>
+  <rect x="456" y="306" width="528" height="104" rx="16" fill="#d6eee4"/>
+  <text x="720" y="348">Frontend</text>
+  <text class="detail" x="720" y="384">React + TypeScript</text>
+  <path class="line" d="M720 411V468 m-8-9 8 9 8-9"/>
+  <text x="785" y="448" style="font-size:19px;fill:#446c62">REST API</text>
+  <rect x="456" y="472" width="528" height="104" rx="16" fill="#163f35"/>
+  <text x="720" y="514" style="fill:white">Backend</text>
+  <text class="detail" x="720" y="551" style="fill:#d6eee4">Python + FastAPI</text>
+  <path class="line" d="M720 577V637 M428 666V637H1012V666 m-8-9 8 9 8-9 M420 657l8 9 8-9"/>
+  <rect x="231" y="669" width="394" height="101" rx="16" fill="#fcebc2"/>
+  <rect x="815" y="669" width="394" height="101" rx="16" fill="#e0ebfa"/>
+  <text x="428" y="711">AI</text>
+  <text class="detail" x="428" y="746">Groq</text>
+  <text x="1012" y="711">Database</text>
+  <text class="detail" x="1012" y="746">Neon PostgreSQL</text>
+</svg>
