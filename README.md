@@ -18,13 +18,21 @@ npm.cmd --prefix frontend run build
 
 Open http://127.0.0.1:8011/ or /docs for the API. For Vite hot reload, run the API on port 8000 and run npm --prefix frontend run dev separately.
 
-On the original Windows workspace, use `./start-local.ps1` after a reboot. It starts the isolated PostgreSQL 18 cluster on port 55481 if needed. For the running auto-reload server, after editing .env run `(Get-Item backend/main.py).LastWriteTime = Get-Date` in PowerShell to reload settings.
+On the original Windows workspace, use `./start-local.ps1` after a reboot. It starts the isolated PostgreSQL 18 cluster on port 55481 if needed. Restart the server after changing .env.
 
 To **erase all demo data** and seed fresh arrivals for today, stop the app and run `.venv/Scripts/python -m backend.reset` against a dedicated demo database. The command asks for confirmation and has no HTTP route.
 
 ## AI settings
 
 Keep AI_API_KEY in the root .env or hosting environment. Restart FastAPI after changes. No browser setting or client rebuild is required. The defaults use OpenAI Responses with JSON schema. For an OpenAI-compatible Chat Completions endpoint set AI_PROVIDER=compatible, AI_BASE_URL to the provider's API prefix ending in /v1 or equivalent, and AI_MODEL to a model supporting JSON mode. Only send a key to its intended provider.
+
+For the tested [Groq configuration](https://console.groq.com/docs/openai), set these three values alongside your private AI_API_KEY.
+
+```dotenv
+AI_PROVIDER=compatible
+AI_BASE_URL=https://api.groq.com/openai/v1
+AI_MODEL=openai/gpt-oss-20b
+```
 
 A missing key, ambiguous output, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
 

@@ -63,8 +63,17 @@ def test_events(client):
                 "occurred_at": f"2027-01-10T{hour:02}:00:00Z",
             },
         ).is_success
-    assert len(room(client)["tasks"]) == 1
+    first = room(client)
+    assert first["status"] == "dirty"
+    assert [task["kind"] for task in first["tasks"]] == ["turnover"]
     assert room(client, 102)["status"] == "occupied"
+    assert room(client, 102)["tasks"] == []
+
+
+def test_priority_moves_later_room_ahead_of_lower_numbers(client):
+    assert client.post("/api/rooms/101/checkout").is_success
+    rooms = client.get("/api/board").json()["rooms"]
+    assert [r["number"] for r in rooms if r["status"] == "dirty"] == [103, 106, 101, 108]
 
 
 def request():
