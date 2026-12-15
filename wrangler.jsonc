@@ -1,0 +1,7 @@
+{
+"name":"butler-housekeeping","main":"worker/index.js","compatibility_date":"2026-05-01","workers_dev":true,
+"vars":{"AI_BASE_URL":"https://api.groq.com/openai/v1","AI_MODEL":"openai/gpt-oss-20b"},
+"durable_objects":{"bindings":[{"name":"HOTEL","class_name":"Hotel"}]},
+"migrations":[{"tag":"v1","new_sqlite_classes":["Hotel"]}],
+"build":{"command":"npm --prefix frontend run build && node worker/build.mjs"}
+}
