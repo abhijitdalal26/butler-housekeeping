@@ -328,6 +328,12 @@ export function Guest() {
       history: GuestRecord[];
     }
   >(stay ? "guest" : null);
+  useEffect(() => {
+    // The verified stay determines the room, including for older /guest links.
+    if (room) {
+      history.replaceState({ stay }, "", "/guest/room-" + room.number);
+    }
+  }, [room?.number]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, edit] = useState("");

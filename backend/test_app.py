@@ -356,7 +356,7 @@ def test_four_role_handoff(client, monkeypatch):
     assert client.post("/api/rooms/101/demo-checkin", headers=desk).is_success
     assert client.get("/api/guest", headers=guest).status_code == 410
     assert client.post("/api/guest", headers=guest, json=data).status_code == 410
-    assert get101(desk)["guestLink"] != "/guest#" + stay
+    assert get101(desk)["guestLink"] != "/guest/room-101#" + stay
     new = {"X-Stay": get101(desk)["guestLink"].split("#")[1]}
     assert not client.get("/api/guest", headers=new).json()["history"]
 
@@ -921,6 +921,7 @@ def test_name_is_scoped_to_current_stay(client):
     assert client.post(url, headers=desk, json={"guestName": "  Asha  "}).is_success
     info = room(client, 102)
     assert info["guestName"] == "Asha" and "Asha" not in info["guestLink"]
+    assert info["guestLink"].startswith("/guest/room-102#")
     stay = info["guestLink"].split("#")[1]
     assert "Asha" in client.get("/api/board", headers=desk).text
     for role in ("supervisor", "cleaner?cleaner=1"):

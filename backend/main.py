@@ -213,7 +213,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 "notes": [],
                 "messages": [],
                 **(
-                    {"guestLink": "/guest#" + r.stay}
+                    {"guestLink": f"/guest/room-{r.number}#{r.stay}"}
                     if r.stay and user.role in ("manager", "reception")
                     else {}
                 ),
@@ -1031,6 +1031,10 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
 if dist.exists():
+
+    @app.get("/guest/room-{number}", include_in_schema=False)
+    def guest_room_page(number: int):
+        return FileResponse(dist / "index.html")
 
     @app.get("/cleaner/{profile}", include_in_schema=False)
     def cleaner_profile(profile: str):

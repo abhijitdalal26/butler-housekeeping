@@ -12,6 +12,7 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/cleaner/:profile", "destination": "/index.html" },
+    { "source": "/guest/room-:number", "destination": "/index.html" },
     { "source": "/(cleaner|guest|supervisor|reception|manager)", "destination": "/index.html" }
   ],
   "headers": [

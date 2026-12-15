@@ -89,9 +89,11 @@ export const stay: string =
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(stayToken)
     ? stayToken
     : "";
-if (role !== "cleaner") {
+if (role === "guest") {
+  history.replaceState(stay ? { stay } : null, "", location.pathname);
+} else if (role !== "cleaner") {
   history.replaceState(
-    stay ? { stay } : null,
+    null,
     "",
     role === "manager" ? "/" : "/" + role,
   );
