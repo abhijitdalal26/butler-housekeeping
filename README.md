@@ -79,7 +79,7 @@ For Vercel, deploy from the repository root with the same server-side environmen
 
 ## How the dashboard is laid out
 
-The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. Four illustrated cards open the supervisor, cleaner, reception and guest experiences. The manager can also work directly on the housekeeping board below them. **Guest** previews the guest experience for a selected stay. **Guest request** lets staff record a message on a guest’s behalf.
+The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. Four illustrated cards open the supervisor, cleaner, reception and guest experiences. The manager can also work directly on the housekeeping board below them. **Guest** previews the guest experience for a selected stay. **Log Guest Request** lets staff record a message on a guest’s behalf.
 
 The board is organized around the decisions staff make during a shift.
 
@@ -98,14 +98,20 @@ The board is organized around the decisions staff make during a shift.
 | [Reception](https://butler-housekeeping-lake.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
 | Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and check **My requests** |
 
+### Completed job history
+
+Cleaners can switch between **Pending**, **In progress** and **Completed**. Completed shows jobs assigned to that profile, including jobs a supervisor or manager marked done on its behalf. Choose a completion date in hotel time. Managers and supervisors can expand **Completed job history** above the board to filter by both date and assigned cleaner.
+
+Each entry shows the room, task, start time and duration when available, finish time and who marked the job done. Shared staff accounts identify the role only. Reassignment clears the old start time. Checkout can close unfinished work, so only explicit completions recorded since this feature was introduced count. The log persists across stays. The API excludes guest contact fields and stay links. Use fictional data throughout this public demo.
+
 ### A stay from check-in to checkout
 
-1. **Reception checks in a guest.** Choose any ready room and tap **Check in**. For an already occupied room, start with **Guest link**.
+1. **Reception checks in a guest.** Choose a ready room, review or enter fictional guest details and confirm check-in. The welcome panel opens automatically. Arrival names are simulated. Contact details are available to reception and management and removed at checkout. For an already occupied room, start with **Guest link**.
 2. **Reception shares access.** Select **Share & QR** to show a QR code or send a welcome message. Use **Copy link** for just the guest URL. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
-4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Done** after delivery. The room stays occupied.
-5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
-6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
+4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Start task**, then **Done** after delivery. The room stays occupied.
+5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **Assigned** through **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
+6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Start cleaning** and then **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
 
 ### Sharing a welcome message at check-in
 

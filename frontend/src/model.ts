@@ -1,10 +1,19 @@
 export type Task = {
   id: number;
+  started: string | null;
   kind: "guest" | "turnover";
   description: string;
   cleaner: number | null;
 };
 export type Room = {
+  checkedIn?: string;
+  completed?: {
+    id: number;
+    description: string;
+    cleaner: string | null;
+    time: string;
+  }[];
+  reservation?: { name: string; contact: string; departure: string | null };
   guestLink?: string;
   outstanding?: number;
   number: number;
@@ -46,8 +55,9 @@ export type Panel =
   | { type: "guest" | "queue" | "links" }
   | { type: "review"; id: string }
   | {
-      type: "detail" | "checkout" | "assign";
+      type: "detail" | "checkin" | "checkout" | "assign";
       room: number;
+      welcome?: boolean;
       task?: number;
       version?: number;
     };
@@ -81,6 +91,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
   const res = await fetch("/api/" + path, {
     method:
       path === "board" ||
+      path.startsWith("history?") ||
       path.startsWith("demo/") ||
       (path === "guest" && !body)
         ? "GET"

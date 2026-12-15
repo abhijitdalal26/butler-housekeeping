@@ -318,7 +318,7 @@ def test_four_role_handoff(client, monkeypatch):
     assert get101(desk)["outstanding"] == 1 and not get101(desk)["messages"]
     assert (
         client.get("/api/guest", headers=guest).json()["history"][0]["status"]
-        == "In progress"
+        == "Assigned"
     )
     assert all(t["cleaner"] == 2 for r in view(cleaner)["rooms"] for t in r["tasks"])
 
@@ -335,6 +335,12 @@ def test_four_role_handoff(client, monkeypatch):
         )
         if task["kind"] == "guest":
             assert r["notes"] == ["skip cleaning today"]
+        assert client.post(url + "/start", headers=cleaner).is_success
+        if task["kind"] == "guest":
+            assert (
+                client.get("/api/guest", headers=guest).json()["history"][0]["status"]
+                == "In progress"
+            )
         assert client.post(url + "/complete", headers=cleaner).is_success
 
     assign_and_finish()
@@ -516,3 +522,124 @@ def test_financial_request_never_becomes_task(client, monkeypatch):
         ]
     assert not room(client)["tasks"]
     assert len(client.get("/api/board").json()["approvals"]) == 3
+
+
+def test_arrival_visibility_and_departure(client):
+    desk = identity(client, "reception")
+    supervisor = identity(client, "supervisor")
+
+    def view(headers):
+        return next(
+            r
+            for r in client.get("/api/board", headers=headers).json()["rooms"]
+            if r["number"] == 102
+        )
+
+    incoming = view(desk)
+    assert incoming["reservation"]["contact"].endswith("@example.com")
+    assert "reservation" not in view(supervisor)
+    url = "/api/rooms/102/demo-checkin?version=" + str(incoming["version"])
+    assert (
+        client.post(url, headers=desk, json={"departure": "2000-01-01"}).status_code
+        == 422
+    )
+    details = {
+        **incoming["reservation"],
+        "name": "Demo Lee",
+        "contact": "demo@example.com",
+    }
+    assert client.post(url, headers=desk, json=details).is_success
+    assert client.post(url, headers=desk, json=details).status_code == 409
+    current = room(client, 102)
+    assert current["reservation"] == view(desk)["reservation"] == details
+    assert "reservation" not in view(supervisor)
+    assert "reservation" in room(client, 104)
+    assigned = room(client, 104)["tasks"][0]["cleaner"]
+    cleaner = identity(client, f"cleaner?cleaner={assigned}")
+    assert all(
+        "reservation" not in item
+        for item in client.get("/api/board", headers=cleaner).json()["rooms"]
+    )
+    stay = current["guestLink"].split("#")[1]
+    assert (
+        "demo@example.com"
+        not in client.get("/api/guest", headers={"X-Stay": stay}).text
+    )
+    assert client.post("/api/rooms/102/checkout", headers=desk).is_success
+    assert "reservation" not in view(desk)
+    with db.Session(db.engine) as s:
+        assert s.get(db.StayInfo, stay) is None
+
+
+def test_progress_and_reassignment(client):
+    task = room(client, 104)["tasks"][0]
+    owner = task["cleaner"]
+    other = 1 if owner != 1 else 2
+    worker = identity(client, f"cleaner?cleaner={owner}")
+    wrong = identity(client, f"cleaner?cleaner={other}")
+    url = f"/api/tasks/{task['id']}"
+    assert client.post(url + "/start", headers=wrong).status_code == 403
+    assert client.post(url + "/start", headers=worker).is_success
+    assert client.post(url + "/start", headers=worker).status_code == 409
+    assert room(client, 104)["tasks"][0]["started"]
+    assert client.patch(url + "/assignee", json={"cleaner": other}).is_success
+    assert room(client, 104)["tasks"][0]["started"] is None
+    assert client.post(url + "/start", headers=wrong).is_success
+    assert client.post(url + "/complete", headers=wrong).is_success
+    assert room(client, 104)["completed"][0]["id"] == task["id"]
+    assert client.post(url + "/start", headers=wrong).status_code == 409
+    assert client.post("/api/rooms/104/checkout").is_success
+    assert "completed" not in room(client, 104)
+
+
+def test_history_scope_filters_and_checkout(client):
+    supervisor = identity(client, "supervisor")
+    worker = identity(client, "cleaner?cleaner=1")
+    other = identity(client, "cleaner?cleaner=2")
+    history = "/api/history"
+    assert client.get(history, headers=identity(client, "reception")).status_code == 403
+    assert client.get(history, headers={"X-Workspace": ""}).status_code == 403
+    assert client.get(history + "?cleaner=2", headers=worker).status_code == 403
+    # A checkout abandons a guest delivery. It never becomes a completion.
+    assert client.post("/api/rooms/104/checkout").is_success
+    assert client.get(history).json()["jobs"] == []
+    task = room(client, 104)["tasks"][0]
+    url = f"/api/tasks/{task['id']}"
+    assert client.patch(
+        url + "/assignee", headers=supervisor, json={"cleaner": 1}
+    ).is_success
+    assert client.post(url + "/start", headers=worker).is_success
+    assert client.post(url + "/complete", headers=worker).is_success
+    assert client.post(url + "/complete", headers=worker).status_code == 409
+    assert client.post("/api/rooms/104/demo-checkin").is_success
+    assert room(client, 104).get("completed", []) == []
+    today = db.now().date().isoformat()
+    data = client.get(
+        history + "?day=" + today + "&cleaner=1", headers=supervisor
+    ).json()
+    assert (
+        data == client.get(history, headers=worker).json() == client.get(history).json()
+    )
+    (job,) = data["jobs"]
+    assert (
+        job["id"] == task["id"]
+        and job["completedBy"] == job["assignee"] == "Maya Patel"
+    )
+    assert job["started"] and job["seconds"] >= 0
+    assert client.get(history, headers=other).json()["jobs"] == []
+    assert client.get(history + "?cleaner=2").json()["jobs"] == []
+    assert client.get(history + "?day=2000-01-01").json()["jobs"] == []
+
+
+def test_history_midnight_and_staff_completion(client, monkeypatch):
+    from datetime import datetime
+
+    task = room(client, 106)["tasks"][0]
+    monkeypatch.setattr(main, "now", lambda: datetime(2026, 5, 3, 0, 1, tzinfo=db.zone))
+    assert client.post(
+        f"/api/tasks/{task['id']}/complete", headers=identity(client, "supervisor")
+    ).is_success
+    assert not client.get("/api/history?day=2026-05-02").json()["jobs"]
+    (job,) = client.get("/api/history?day=2026-05-03").json()["jobs"]
+    assert job["completedBy"] == "Supervisor" and job["assignee"] == "Maya Patel"
+    assert job["finished"] == "00:01" and job["seconds"] is None

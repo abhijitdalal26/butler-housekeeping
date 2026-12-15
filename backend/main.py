@@ -1,6 +1,6 @@
 import os
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -77,9 +77,15 @@ def guest(x_stay: Annotated[UUID, Header()]):
         r = guest_room(s, x_stay)
         history = []
         work = {
-            source: (total, done)
-            for source, total, done in s.execute(
-                select(Task.source, func.count(Task.id), func.count(Task.closed))
+            source: (total, done, started)
+            for source, total, done, started in s.execute(
+                select(
+                    Task.source,
+                    func.count(Task.id),
+                    func.count(Task.closed),
+                    func.count(db.WorkStarted.task),
+                )
+                .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
                 .join(Request, Task.source == Request.id)
                 .where(Request.stay == r.stay)
                 .group_by(Task.source)
@@ -92,7 +98,7 @@ def guest(x_stay: Annotated[UUID, Header()]):
             .where(Request.stay == r.stay)
             .order_by(Request.created.desc())
         ):
-            total, done = work.get(req.id, (0, 0))
+            total, done, started = work.get(req.id, (0, 0, 0))
             states = []
             if total:
                 states.append(
@@ -101,6 +107,8 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     else f"{done} of {total} completed"
                     if done
                     else "In progress"
+                    if started
+                    else "Assigned"
                 )
             if case:
                 states.append("Manager reviewed" if case.decision else "With manager")
@@ -141,11 +149,42 @@ def expired(req):
     return req.status == "processing" and req.created < now() - timedelta(minutes=1)
 
 
+class CheckIn(BaseModel, extra="forbid"):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+    contact: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=100)
+    ] = ""
+    departure: date | None = None
+
+
+def arrival_details(number, today):
+    """Fictional arrivals stand in for a reservation system in the public demo."""
+    names = (
+        "Anya Rao",
+        "Leo Martin",
+        "Isha Sen",
+        "Ava Chen",
+        "Ravi Shah",
+        "Sam Park",
+        "Nora Kim",
+        "Mia Roy",
+        "Kai Hall",
+        "Zara Ali",
+    )
+    name = names[(number - 101) % len(names)]
+    return CheckIn(
+        name=name,
+        contact=name.lower().replace(" ", ".") + "@example.com",
+        departure=today + timedelta(days=1),
+    )
+
+
 @app.get("/api/board")
 def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")]):
     today = now().date()
     db.refresh_arrivals(today)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
+        records = list(s.scalars(select(Room).order_by(Room.number)))
         rooms = {
             r.number: {
                 "number": r.number,
@@ -162,8 +201,58 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                     else {}
                 ),
             }
-            for r in s.scalars(select(Room).order_by(Room.number))
+            for r in records
         }
+        if user.role in ("reception", "manager"):
+            stays = {info.stay: info for info in s.scalars(select(db.StayInfo))}
+            for record in records:
+                number = record.number
+                room = rooms[number]
+                if room["arrival"] and room["status"] != "occupied":
+                    room["reservation"] = arrival_details(number, today).model_dump()
+                elif record.stay:
+                    if record.changed:
+                        room["checkedIn"] = record.changed.astimezone(db.zone).strftime(
+                            "%d %b · %H:%M"
+                        )
+                    if record.changed is None and record.stay not in stays:
+                        # Original fictional occupants predate check-in tracking.
+                        room["reservation"] = (
+                            arrival_details(number, today)
+                            .model_copy(update={"departure": None})
+                            .model_dump()
+                        )
+                    if record.stay in stays:
+                        room["reservation"] = CheckIn.model_validate(
+                            stays[record.stay], from_attributes=True
+                        ).model_dump()
+        if user.role == "manager":
+            for task, cleaner in s.execute(
+                select(Task, Cleaner.name)
+                .join(db.JobCompletion, db.JobCompletion.task == Task.id)
+                .join(Request, Task.source == Request.id)
+                .join(Room, Room.number == Task.room)
+                .outerjoin(Cleaner, Cleaner.id == Task.cleaner)
+                .where(Request.stay == Room.stay, Task.closed.is_not(None))
+                .order_by(Task.closed.desc())
+            ):
+                rooms[task.room].setdefault("completed", []).append(
+                    {
+                        "id": task.id,
+                        "description": task.description,
+                        "cleaner": cleaner,
+                        "time": task.closed.astimezone(db.zone).strftime(
+                            "%d %b · %H:%M"
+                        ),
+                    }
+                )
+        started = dict(
+            s.execute(
+                select(db.WorkStarted.task, db.WorkStarted.at)
+                .join(Task)
+                .where(Task.closed == None)
+            ).all()
+        )
         dispatched = {}
         for t in s.scalars(select(Task).where(Task.closed == None).order_by(Task.id)):
             if t.source:
@@ -174,6 +263,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                     "kind": t.kind,
                     "description": t.description,
                     "cleaner": t.cleaner,
+                    "started": started.get(t.id),
                 }
             )
         for n, desc in s.execute(
@@ -294,7 +384,10 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         }
 
 
-def transition(s, r, kind, at):
+def transition(s, r, kind, at, details=None):
+    info = s.get(db.StayInfo, r.stay) if r.stay else None
+    if info:
+        s.delete(info)
     unfinished = {}
     for task in s.scalars(
         select(Task).where(Task.room == r.number, Task.closed == None)
@@ -319,19 +412,30 @@ def transition(s, r, kind, at):
         db.balance(s)
     else:
         r.stay = uid()
+        if details:
+            s.add(db.StayInfo(stay=r.stay, **details.model_dump()))
         r.arrival = None
         r.status = "occupied"
 
 
 @app.post("/api/rooms/{number}/{action}", dependencies=[allow("reception")])
 def change(
-    number: int, action: Literal["checkout", "demo-checkin"], version: int | None = None
+    number: int,
+    action: Literal["checkout", "demo-checkin"],
+    version: int | None = None,
+    details: CheckIn | None = None,
 ):
     with Session(db.engine) as s, s.begin():
         r = lock(s, number, version)
         if r.status != ("occupied" if action == "checkout" else "ready"):
             conflict("Room status already changed.")
-        transition(s, r, action, now())
+        at = now()
+        if action == "demo-checkin":
+            if details is None and r.arrival == at.date():
+                details = arrival_details(number, at.date())
+            if details and details.departure and details.departure < at.date():
+                raise HTTPException(422, "Departure cannot be in the past.")
+        transition(s, r, action, at, details)
         return {"status": r.status, "moved": number}
 
 
@@ -358,8 +462,28 @@ def assign(id: int, data: Assignment, version: int | None = None):
         if not s.get(Cleaner, data.cleaner):
             raise HTTPException(404, "Cleaner not found.")
         s.execute(text("select pg_advisory_xact_lock(11283)"))
+        if task.cleaner != data.cleaner:
+            progress = s.get(db.WorkStarted, task.id)
+            if progress:
+                s.delete(progress)
         task.cleaner = data.cleaner
         return {"ok": True}
+
+
+@app.post("/api/tasks/{id}/start")
+def start_task(
+    id: int, user: Annotated[db.Workspace, allow("cleaner")], version: int | None = None
+):
+    with Session(db.engine) as s, s.begin():
+        task, _ = task_room(s, id, version)
+        if not task.cleaner or (
+            user.role == "cleaner" and user.cleaner != task.cleaner
+        ):
+            raise HTTPException(403, "Only start work assigned to you.")
+        if s.get(db.WorkStarted, id):
+            conflict("This task is already in progress.")
+        s.add(db.WorkStarted(task=id))
+        return {"status": "started"}
 
 
 @app.post("/api/tasks/{id}/complete")
@@ -377,9 +501,55 @@ def complete(
                 conflict("Room is no longer dirty.")
             r.status = "ready"
         task.closed = now()
+        s.add(db.JobCompletion(task=task.id, role=user.role))
         return {
             "status": r.status,
             "moved": r.number if task.kind == "turnover" else None,
+        }
+
+
+@app.get("/api/history")
+def job_history(
+    user: Annotated[db.Workspace, allow("cleaner", "supervisor")],
+    day: date | None = None,
+    cleaner: int | None = None,
+):
+    if user.role == "cleaner":
+        if cleaner is not None and cleaner != user.cleaner:
+            raise HTTPException(403, "Only your own history is available.")
+        cleaner = user.cleaner
+    day = day or now().date()
+    start = datetime.combine(day, time.min, tzinfo=db.zone)
+    query = (
+        select(Task, db.JobCompletion.role, db.WorkStarted.at, Cleaner.name)
+        .join(db.JobCompletion, db.JobCompletion.task == Task.id)
+        .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
+        .outerjoin(Cleaner, Cleaner.id == Task.cleaner)
+        .where(Task.closed >= start, Task.closed < start + timedelta(days=1))
+        .order_by(Task.closed.desc(), Task.id.desc())
+    )
+    if cleaner is not None:
+        query = query.where(Task.cleaner == cleaner)
+    with Session(db.engine) as s:
+        return {
+            "timezone": str(db.zone),
+            "jobs": [
+                {
+                    "id": task.id,
+                    "room": task.room,
+                    "description": task.description,
+                    "assignee": name,
+                    "completedBy": name if role == "cleaner" else role.capitalize(),
+                    "started": began.astimezone(db.zone).strftime("%d %b %H:%M")
+                    if began
+                    else None,
+                    "finished": task.closed.astimezone(db.zone).strftime("%H:%M"),
+                    "seconds": int((task.closed - began).total_seconds())
+                    if began
+                    else None,
+                }
+                for task, role, began, name in s.execute(query)
+            ],
         }
 
 

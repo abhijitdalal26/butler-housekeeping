@@ -23,8 +23,16 @@ function welcome(room: number, name: string, url: string) {
   );
 }
 
-function SharePanel({ room, url }: { room: number; url: string }) {
-  const [name, setName] = useState("");
+function SharePanel({
+  room,
+  url,
+  firstName,
+}: {
+  room: number;
+  url: string;
+  firstName?: string;
+}) {
+  const [name, setName] = useState(firstName ?? "");
   const [feedback, setFeedback] = useState("");
   const [manual, setManual] = useState(false);
   const qr = useRef<HTMLCanvasElement>(null);
@@ -128,8 +136,14 @@ function SharePanel({ room, url }: { room: number; url: string }) {
   );
 }
 
-export function GuestLinks({ rooms }: { rooms: Room[] }) {
-  const [show, setShow] = useState("");
+export function GuestLinks({
+  rooms,
+  welcome = false,
+}: {
+  rooms: Room[];
+  welcome?: boolean;
+}) {
+  const [show, setShow] = useState(welcome ? (rooms[0]?.guestLink ?? "") : "");
   const [copied, setCopied] = useState("");
   const links = rooms.filter((r) => r.guestLink);
   if (!links.length) return <p>Check in a guest to create a room link.</p>;
@@ -180,7 +194,13 @@ export function GuestLinks({ rooms }: { rooms: Room[] }) {
                 )}
               </button>
             </div>
-            {expanded && <SharePanel room={r.number} url={url} />}
+            {expanded && (
+              <SharePanel
+                room={r.number}
+                url={url}
+                firstName={r.reservation?.name.split(/\s+/)[0]}
+              />
+            )}
           </div>
         );
       })}

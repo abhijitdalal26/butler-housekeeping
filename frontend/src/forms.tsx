@@ -464,6 +464,70 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         </button>
       </>
     );
+  if (p.type === "checkin")
+    return (
+      <>
+        {title("Check in room " + n)}
+        <p>
+          {r.category} · Ready {r.arrival && "· Arrival today"}
+        </p>
+        <p className="warning">
+          Public demo. Use fictional details only. All fields are optional.
+        </p>
+        <form
+          className="check-in"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            run(
+              "rooms/" + n + "/demo-checkin?version=" + r.version,
+              {
+                name: fields.get("guestName"),
+                contact: fields.get("contact"),
+                departure: fields.get("departure") || null,
+              },
+              "Room " + n + " checked in",
+            );
+          }}
+        >
+          <label>
+            Guest name
+            <input
+              autoComplete="off"
+              name="guestName"
+              maxLength={60}
+              defaultValue={r.reservation?.name}
+            />
+          </label>
+          <label>
+            Contact email or phone
+            <input
+              autoComplete="off"
+              name="contact"
+              maxLength={100}
+              defaultValue={r.reservation?.contact}
+            />
+          </label>
+          <label>
+            Expected checkout
+            <input
+              type="date"
+              name="departure"
+              min={b.date}
+              defaultValue={r.reservation?.departure ?? ""}
+            />
+          </label>
+          <div className="check-actions">
+            <button type="button" className="action" onClick={() => open(null)}>
+              Cancel
+            </button>
+            <button className="primary" type="submit">
+              Confirm check-in
+            </button>
+          </div>
+        </form>
+      </>
+    );
   if (p.type === "checkout")
     return (
       <>
@@ -559,6 +623,39 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           </span>
         )}
       </div>
+      {p.welcome && r.guestLink && (
+        <strong role="status">
+          Checked in · Welcome message ready to share
+        </strong>
+      )}
+      {!supervisor && (r.reservation || r.status === "occupied") && (
+        <div className="stay-info">
+          <h3 className="eyebrow">
+            {r.status === "occupied" ? "Current guest" : "Expected today"}
+          </h3>
+          {r.checkedIn && <span>Checked in · {r.checkedIn}</span>}
+          <strong>{r.reservation?.name || "Name not provided"}</strong>
+          <span>{r.reservation?.contact || "Contact not provided"}</span>
+          <span>
+            Expected checkout · {r.reservation?.departure || "Not provided"}
+          </span>
+          {desk && !!r.outstanding && (
+            <span>Outstanding items · {r.outstanding}</span>
+          )}
+        </div>
+      )}
+      {b.approvals
+        .filter((a) => a.room === n)
+        .map((a) => (
+          <button
+            className="review"
+            key={a.id}
+            onClick={() => open({ type: "approvals", id: a.id })}
+          >
+            {a.previous ? "Previous stay · " : ""}Manager decision pending{" "}
+            <ChevronRight />
+          </button>
+        ))}
       {pending.map((q) => (
         <button
           key={q.id}
@@ -582,14 +679,14 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       {r.guestLink && (
         <>
           <h3 className="section-title">Guest access</h3>
-          <GuestLinks rooms={[r]} />
+          <GuestLinks rooms={[r]} welcome={p.welcome} />
         </>
       )}
       {desk && r.status === "dirty" && (
         <p>
           {b.cleaners.find((c) => c.id === r.tasks[0]?.cleaner)?.name ??
             "No cleaner assigned"}{" "}
-          · Cleaning pending
+          · {r.tasks[0]?.started ? "Cleaning in progress" : "Cleaning pending"}
         </p>
       )}
       {!desk && (
@@ -601,7 +698,10 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           {!r.tasks.length && <p>No open tasks</p>}
           {r.tasks.map((t) => (
             <div className="task" key={t.id}>
-              <strong>{t.description}</strong>
+              <strong>
+                {t.description}
+                {t.started && " · In progress"}
+              </strong>
               <button
                 className="row"
                 onClick={() =>
@@ -646,6 +746,21 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           ))}
         </>
       )}
+      {!!r.completed?.length && (
+        <details className="history">
+          <summary className="section-title">
+            Completed this stay · {r.completed.length}
+          </summary>
+          {r.completed.map((t) => (
+            <blockquote key={t.id}>
+              {t.description}
+              <small>
+                {t.cleaner || "Unassigned"} · {t.time}
+              </small>
+            </blockquote>
+          ))}
+        </details>
+      )}
       {!!r.messages.length && (
         <details className="history" open={r.messages.length <= 2}>
           <summary className="section-title">
@@ -677,16 +792,10 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       {!supervisor && r.status === "ready" && (
         <button
           className="primary"
-          onClick={() =>
-            run(
-              "rooms/" + n + "/demo-checkin?version=" + r.version,
-              undefined,
-              "Room " + n + " is occupied",
-            )
-          }
+          onClick={() => open({ type: "checkin", room: n, version: r.version })}
         >
           <Plus />
-          Check in demo guest
+          Check in
         </button>
       )}
       {!supervisor && r.status === "occupied" && (

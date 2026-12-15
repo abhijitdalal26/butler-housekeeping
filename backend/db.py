@@ -48,6 +48,22 @@ class Room(Base):
     changed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class StayInfo(Base):
+    """Optional demo details retained only until departure."""
+
+    __tablename__ = "stay_info"
+    stay: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    contact: Mapped[str]
+    departure: Mapped[date | None]
+
+
+class WorkStarted(Base):
+    __tablename__ = "work_started"
+    task: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Cleaner(Base):
     __tablename__ = "cleaners"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -100,6 +116,14 @@ class Task(Base):
             postgresql_where=text("kind='turnover' AND closed IS NULL"),
         ),
     )
+
+
+class JobCompletion(Base):
+    """Only explicit completion counts. Checkout also closes tasks."""
+
+    __tablename__ = "job_completions"
+    task: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    role: Mapped[str]
 
 
 class Note(Base):

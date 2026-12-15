@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { api, Board, demo, initials, Room, Run } from "./model";
 
+import { JobHistory } from "./history";
+
 export function Back() {
   return demo ? (
     <a className="back" href="/">
@@ -111,7 +113,22 @@ export function Tasks({
   busy: boolean;
 }) {
   const person = board.cleaners[0];
-  const count = board.rooms.reduce((n, r) => n + r.tasks.length, 0);
+  const [tab, setTab] = useState<"Pending" | "In progress" | "Completed">(
+    board.rooms.some((r) => r.tasks.some((t) => !t.started))
+      ? "Pending"
+      : "In progress",
+  );
+  const jobs = board.rooms.flatMap((r) => r.tasks);
+  const count = jobs.length;
+  const active = jobs.filter((t) => t.started).length;
+  const rooms = board.rooms
+    .map((r) => ({
+      ...r,
+      tasks: r.tasks.filter(
+        (t) => Boolean(t.started) === (tab === "In progress"),
+      ),
+    }))
+    .filter((r) => r.tasks.length);
   return (
     <div className="narrow shift">
       <a className="back" href={demo ? "/cleaner?demo=1" : "/cleaner"}>
@@ -123,54 +140,102 @@ export function Tasks({
         {count} open · {board.rooms.length}{" "}
         {board.rooms.length === 1 ? "room" : "rooms"}
       </p>
-      {!count && (
-        <div className="caught">
-          <CircleCheck />
-          All caught up<small>New assignments will appear here.</small>
-        </div>
-      )}
-      {board.rooms.map((r) => (
-        <article key={r.number} className="job">
-          <div className={"room-meta " + r.status}>
-            <strong>Room {r.number}</strong>
-            {r.status}
-            {r.arrival && (
-              <span className="arrival">
-                <Clock3 />
-                Arrival today
-              </span>
-            )}
-          </div>
-          {r.notes.map((n, i) => (
-            <p key={i} className="instructions">
-              <StickyNote /> {n}
-            </p>
-          ))}
-          {r.tasks.map((t) => (
-            <div className="jobline" key={t.id}>
-              <strong>{t.description}</strong>
-              <button
-                disabled={busy}
-                className="primary"
-                onClick={() =>
-                  run(
-                    "tasks/" + t.id + "/complete?version=" + r.version,
-                    undefined,
-                    "Room " +
-                      r.number +
-                      (t.kind === "turnover"
-                        ? " is ready"
-                        : " · Task completed"),
-                  )
-                }
-              >
-                <Check />
-                {t.kind === "turnover" ? "Mark cleaned" : "Done"}
-              </button>
+      <div className="job-tabs" role="group" aria-label="Filter jobs">
+        {(["Pending", "In progress", "Completed"] as const).map((label) => (
+          <button
+            key={label}
+            aria-pressed={label === tab}
+            onClick={() => setTab(label)}
+          >
+            {label}
+            {label === "Pending"
+              ? " " + (count - active)
+              : label === "In progress"
+                ? " " + active
+                : ""}
+          </button>
+        ))}
+      </div>
+      {tab === "Completed" ? (
+        <JobHistory board={board} />
+      ) : (
+        <>
+          {count > 0 && !rooms.length && (
+            <p>No {tab === "Pending" ? "pending jobs" : "jobs in progress"}.</p>
+          )}
+          {!count && (
+            <div className="caught">
+              <CircleCheck />
+              All caught up<small>New assignments will appear here.</small>
             </div>
+          )}
+          {rooms.map((r) => (
+            <article key={r.number} className="job">
+              <div className={"room-meta " + r.status}>
+                <strong>Room {r.number}</strong>
+                {r.status}
+                {r.arrival && (
+                  <span className="arrival">
+                    <Clock3 />
+                    Arrival today
+                  </span>
+                )}
+              </div>
+              {r.notes.map((n, i) => (
+                <p key={i} className="instructions">
+                  <StickyNote /> {n}
+                </p>
+              ))}
+              {r.tasks.map((t) => (
+                <div className="jobline" key={t.id}>
+                  <strong>
+                    {t.description}
+                    <small className="progress-label">
+                      {t.started ? "In progress" : "Assigned"}
+                    </small>
+                  </strong>
+                  {!t.started ? (
+                    <button
+                      disabled={busy}
+                      className="primary"
+                      onClick={() =>
+                        run(
+                          "tasks/" + t.id + "/start?version=" + r.version,
+                          undefined,
+                          "Work started in room " + r.number,
+                        ).then((ok) => {
+                          if (ok) setTab("In progress");
+                        })
+                      }
+                    >
+                      {t.kind === "turnover" ? "Start cleaning" : "Start task"}
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      className="primary"
+                      onClick={() =>
+                        run(
+                          "tasks/" + t.id + "/complete?version=" + r.version,
+                          undefined,
+                          "Room " +
+                            r.number +
+                            (t.kind === "turnover"
+                              ? " is ready"
+                              : " · Task completed"),
+                        )
+                      }
+                    >
+                      <Check />
+                      {t.kind === "turnover" ? "Mark cleaned" : "Done"}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </article>
           ))}
-        </article>
-      ))}
+        </>
+      )}
     </div>
   );
 }

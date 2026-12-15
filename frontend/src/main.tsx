@@ -31,6 +31,7 @@ import "./workspaces.css";
 import { role, params, desk, supervisor } from "./model";
 import { Back, Guest, Picker, Tasks, Workspaces } from "./workspaces";
 import { api, Board, Room, Panel, Run, initials } from "./model";
+import { JobHistory } from "./history";
 import { Panels } from "./forms";
 
 const groups = [
@@ -41,6 +42,7 @@ const groups = [
 
 function App() {
   const [board, setBoard] = useState<Board>();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -105,7 +107,11 @@ function App() {
           message = "Request received · Still processing";
         }
       }
-      setPanel(null);
+      setPanel(
+        data.moved && data.status === "occupied"
+          ? { type: "detail", room: data.moved, welcome: true }
+          : null,
+      );
       if (data.moved) {
         hide((h) => h.filter((group) => group !== data.status));
         requestAnimationFrame(() => {
@@ -141,6 +147,7 @@ function App() {
       [
         "room " + r.number,
         r.category,
+        r.reservation?.name,
         ...r.tasks.map(
           (t) =>
             board.cleaners.find((c) => c.id === t.cleaner)?.name ??
@@ -214,8 +221,8 @@ function App() {
             <label className="search">
               <Search />
               <input
-                aria-label="Search rooms by number, type or cleaner"
-                placeholder="Room or cleaner"
+                aria-label="Search by room, guest or cleaner"
+                placeholder={desk ? "Room or guest" : "Room or cleaner"}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -235,10 +242,19 @@ function App() {
                 onClick={() => open({ type: "guest" })}
                 disabled={!board || busy}
               >
-                <Plus /> Guest request
+                <Plus /> Log Guest Request
               </button>
             )}
           </div>
+        )}
+        {board && (supervisor || role === "manager") && (
+          <details
+            className="loads"
+            onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
+          >
+            <summary>Completed job history</summary>
+            {historyOpen && <JobHistory board={board} />}
+          </details>
         )}
         {stale && (
           <div className="warning" role="alert">
@@ -317,7 +333,39 @@ function App() {
           </div>
         ) : (
           <>
-            {!searching && (
+            {desk && !searching && (
+              <section className="desk-summary" aria-label="Reception summary">
+                {groups.map(([s, label]) => (
+                  <button key={s} onClick={() => jump(s)}>
+                    <strong>
+                      {rooms.filter((r) => r.status === s).length}
+                    </strong>
+                    {label}
+                  </button>
+                ))}
+                <div>
+                  <strong>{rooms.filter((r) => r.arrival).length}</strong>
+                  Arrivals today
+                </div>
+              </section>
+            )}
+            {supervisor && !searching && (
+              <details className="loads">
+                <summary>Cleaner workloads</summary>
+                {board.cleaners.map((c) => {
+                  const jobs = rooms
+                    .flatMap((r) => r.tasks)
+                    .filter((t) => t.cleaner === c.id);
+                  return (
+                    <p key={c.id}>
+                      {c.name} · {jobs.length} open ·{" "}
+                      {jobs.filter((t) => t.started).length} in progress
+                    </p>
+                  );
+                })}
+              </details>
+            )}
+            {!desk && !searching && (
               <nav aria-label="Jump to room status">
                 {groups.map(([s, name]) => (
                   <button key={s} className={s} onClick={() => jump(s)}>
@@ -431,6 +479,14 @@ function Card({ r, board, open, run, busy }: Props) {
           Arrival today
         </div>
       )}
+      {r.reservation?.name && (
+        <button className="guest-name" onClick={detail}>
+          {r.reservation.name}
+        </button>
+      )}
+      {r.status === "dirty" && t?.started && (
+        <small className="progress-label">Cleaning in progress</small>
+      )}
       {desk ? (
         <div className="desk">
           {r.status === "dirty" ? (
@@ -459,11 +515,7 @@ function Card({ r, board, open, run, busy }: Props) {
               className="primary"
               disabled={busy}
               onClick={() =>
-                run(
-                  "rooms/" + n + "/demo-checkin?version=" + r.version,
-                  undefined,
-                  "Room " + n + " is occupied",
-                )
+                open({ type: "checkin", room: n, version: r.version })
               }
             >
               Check in
@@ -542,7 +594,10 @@ function Card({ r, board, open, run, busy }: Props) {
                     })
                   }
                 >
-                  <span>{task.description}</span>
+                  <span>
+                    {task.description}
+                    {task.started && " · In progress"}
+                  </span>
                   <small>
                     {board.cleaners.find((c) => c.id === task.cleaner)?.name ??
                       "Assign cleaner"}{" "}

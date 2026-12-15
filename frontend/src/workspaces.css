@@ -468,3 +468,168 @@ a {
     width: 36%;
   }
 }
+
+.desk-summary,
+.loads,
+.stay-info {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 16px;
+  color: var(--ink);
+}
+.desk-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 14px 0;
+}
+.desk-summary > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 13px;
+  padding: 0 4px;
+}
+.desk-summary > * + * {
+  border-left: 1px solid var(--line);
+}
+.desk-summary strong {
+  font-size: 23px;
+  font-weight: 600;
+}
+.loads summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.stay-info,
+.check-in {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.stay-info {
+  background: #f3f7f3;
+  margin: 15px 0;
+}
+.stay-info h3 {
+  margin: 0;
+}
+.check-in {
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.check-in input {
+  min-width: 0;
+  max-width: 100%;
+}
+.check-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.guest-name {
+  color: var(--ink);
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.progress-label {
+  display: block;
+  color: #226549;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 6px 0;
+}
+.jobline strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .desk-summary > * {
+    font-size: 12px;
+    justify-content: flex-start;
+  }
+  .desk-summary strong {
+    font-size: 20px;
+  }
+  .jobline {
+    flex-wrap: wrap;
+  }
+  .check-actions button {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+}
+
+.job-tabs {
+  display: flex;
+  gap: 3px;
+  background: #e6ede8;
+  border-radius: 13px;
+  padding: 4px;
+  margin: 16px 0;
+}
+.job-tabs button {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 13px;
+  padding: 4px;
+  line-height: 1.2;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.job-tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.job-filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 18px 0 12px;
+}
+.job-filters label {
+  font-weight: 600;
+  min-width: 0;
+  flex: 1 1 170px;
+  max-width: 300px;
+}
+.job-filters input,
+.job-filters select {
+  display: block;
+  background: white;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  padding: 8px;
+  min-height: 44px;
+  border-radius: 9px;
+  margin-top: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.job-record {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.job-record span {
+  font-size: 13px;
+  color: #496158;
+}
+.job-history {
+  max-height: 60vh;
+  overflow: auto;
+}
+.shift .job-history {
+  max-height: none;
+}
