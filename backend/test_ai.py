@@ -163,6 +163,10 @@ def test_independent_timed_requests(monkeypatch):
 
 
 def test_clarify_single_hour():
+    assert ai.clarified_message("Clean at 5", "5 AM would be great") == "Clean at 5 AM"
+    assert ai.clarified_message("Clean at five", "5 in the morning") == "Clean at 5 AM"
+    assert ai.clarified_message("Clean at 5", "I meant 6 p.m.") == "Clean at 6 PM"
+    assert ai.clarified_message("Clean at 5", "5 AM or PM") == "5 AM or PM"
     assert ai.clarified_message("Towels at 5", "5 PM") == "Towels at 5 PM"
     assert ai.clarified_message("Towels at 5", "am") == "Towels at 5 AM"
     assert ai.clarified_message("Towels at 5", "6 PM") == "Towels at 6 PM"

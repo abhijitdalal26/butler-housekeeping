@@ -856,7 +856,7 @@ def test_request_reports(client, monkeypatch):
     ],
 )
 def test_guest_clarifies_once(client, monkeypatch, answer, expected):
-    def extract(message):
+    def extract(message, context=None):
         clear = message == "Two extra towels"
         return {
             "review": not clear,
@@ -927,6 +927,51 @@ def test_guest_clarifies_once(client, monkeypatch, answer, expected):
         (task,) = room(client)["tasks"]
         assert task["description"] == answer and task["cleaner"]
         assert item["status"] == "Assigned"
+
+
+def test_cleaning_time_reply_uses_whole_exchange(client, monkeypatch):
+    import json
+
+    original = "can you clean my room at 5?"
+    answer = "i want it as 5 AM"
+    calls = []
+
+    def provider(message, prompt, schema):
+        calls.append(message)
+        if message == original:
+            return {"review": True, "tasks": [], "notes": [], "clarification": "time"}
+        return {
+            "review": False,
+            "tasks": ["clean my room at 5 AM"],
+            "notes": [],
+            "clarification": "none",
+        }
+
+    monkeypatch.setattr(ai, "structured", provider)
+    headers = {"X-Stay": room(client)["guestLink"].split("#")[1]}
+    key = str(uuid4())
+    assert (
+        client.post(
+            "/api/guest", headers=headers, json={"id": key, "message": original}
+        ).status_code
+        == 202
+    )
+    assert (
+        client.post(
+            f"/api/guest/{key}/reply", headers=headers, json={"message": answer}
+        ).status_code
+        == 202
+    )
+    assert len(calls) == 2
+    assert json.loads(calls[1]) == {
+        "original": original,
+        "question": ai.QUESTIONS["time"],
+        "reply": answer,
+        "candidate": "can you clean my room at 5 AM?",
+    }
+    (job,) = room(client)["tasks"]
+    assert job["description"] == "clean my room at 5 AM" and job["cleaner"]
+    assert not any(r["id"] == key for r in client.get("/api/board").json()["reviews"])
 
 
 def test_guest_saved_before_ai_and_retry_is_safe(client, monkeypatch):

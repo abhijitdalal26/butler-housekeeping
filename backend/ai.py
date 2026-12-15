@@ -20,7 +20,7 @@ class Extraction(Result):
 
 QUESTIONS = {
     "service": "What would you like us to do? Please give the full request, including any preferences.",
-    "time": "What service do you need and at what time? Please include AM or PM.",
+    "time": "What time would you like? Please include AM or PM.",
     "choice": "Which option would you like? Please restate the full request, including any timing.",
 }
 
@@ -71,8 +71,9 @@ TIMING = re.compile(
 
 
 # An unspecified 5 could mean 05:00 or 17:00. A 24-hour time is explicit.
+HOUR = r"1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 VAGUE_HOUR = re.compile(
-    r"\b(?:at|by|after|before|until|around)\s+(?:1[0-2]|[1-9])\b"
+    rf"\b(?:at|by|after|before|until|around)\s+({HOUR})\b"
     r"(?!:\d{2}|\s*(?:[ap]\.?m\.?\b|in the (?:morning|evening|afternoon)))",
     re.I,
 )
@@ -107,7 +108,20 @@ def consistent(result, message):
     return True
 
 
-def extract(message: str):
+def extract(message: str, context=None):
+    if context:
+        prompt = (
+            PROMPT
+            + """
+Read the original request, Butler's question and the guest's reply together.
+The reply can fill a missing detail without repeating the service. Extract exact
+quotes from candidate, which may already include the corrected time. If candidate
+loses a preference, is just a fragment, or the exchange is still unclear, return
+review=true. Never create work from the question itself."""
+        )
+        return structured(
+            json.dumps({**context, "candidate": message}), prompt, Extraction
+        )
     return structured(message, PROMPT, Extraction)
 
 
@@ -291,19 +305,26 @@ def clarified_message(original, reply):
     hours = list(VAGUE_HOUR.finditer(original))
     if len(hours) == 1:
         match = re.fullmatch(
-            r"(?:at\s+)?(?:(1[0-2]|[1-9])\s*)?(am|pm)(?:,?\s+please)?[.!]?", reply, re.I
+            r"(?:(?:please|i mean|i want it|i meant|make it|at|as|for|yes,?)\s+)*"
+            rf"(?:({HOUR})\s*)?([ap]\.?m\.?|(?:in the )?(?:morning|evening|afternoon))"
+            r"(?:,?\s+(?:please|thanks|thank you|would be great|is fine|works for me))*[.!]?",
+            reply.strip(),
+            re.IGNORECASE,
         )
         if match:
             end = hours[0].end()
-            hour = hours[0].group().split()[-1]
-            time = (match[1] or hour) + " " + match[2].upper()
+            hour = hours[0][1]
+            period = match[2].lower().replace(".", "")
+            time = (match[1] or hour) + (
+                " AM" if period == "am" or period.endswith("morning") else " PM"
+            )
             return original[: end - len(hour)] + time + original[end:]
     return reply
 
 
-def interpret(message, *, ask_guest=False):
+def interpret(message, *, ask_guest=False, context=None):
     try:
-        raw = extract(message)
+        raw = extract(message, context) if context else extract(message)
         if isinstance(raw, dict):
             raw.setdefault("clarification", "none")
         result = Extraction.model_validate(raw)

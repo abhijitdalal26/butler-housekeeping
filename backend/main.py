@@ -811,14 +811,21 @@ def reply(
             conflict("This question is closed.")
         capped = reserve_submission(s, "reply:" + id)
         message = ai.clarified_message(req.message, data.message)
+        context = {
+            "original": req.message,
+            "question": turn.question,
+            "reply": data.message,
+        }
         turn.reply = data.message
         turn.replied = now()
         req.status = "processing"
-    background.add_task(process_message, id, number, message, capped, ask_guest=False)
+    background.add_task(
+        process_message, id, number, message, capped, ask_guest=False, context=context
+    )
     return {"status": "processing"}
 
 
-def process_message(id, number, message, capped, *, ask_guest):
+def process_message(id, number, message, capped, *, ask_guest, context=None):
     # Never hold a database connection during network inference.
     routine, followup, approval = ai.route(message)
     if (
@@ -834,7 +841,9 @@ def process_message(id, number, message, capped, *, ask_guest):
             (None, "Daily AI limit reached.")
             if capped
             else ai.interpret(
-                routine, ask_guest=ask_guest and not approval and not followup
+                routine,
+                ask_guest=ask_guest and not approval and not followup,
+                context=context,
             )
         )
     with Session(db.engine) as s, s.begin():
