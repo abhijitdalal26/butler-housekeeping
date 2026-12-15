@@ -73,7 +73,12 @@ def test_events(client):
 def test_priority_moves_later_room_ahead_of_lower_numbers(client):
     assert client.post("/api/rooms/101/checkout").is_success
     rooms = client.get("/api/board").json()["rooms"]
-    assert [r["number"] for r in rooms if r["status"] == "dirty"] == [103, 106, 101, 108]
+    assert [r["number"] for r in rooms if r["status"] == "dirty"] == [
+        103,
+        106,
+        101,
+        108,
+    ]
 
 
 def request():
@@ -135,6 +140,19 @@ def test_budget_ignores_seed_data(client, monkeypatch):
         assert client.post("/api/requests", json=request()).json()["status"] == status
 
 
+def test_history_distinguishes_repeated_messages(client):
+    first, second = request(), request()
+    for data in (first, second):
+        assert client.post("/api/requests", json=data).json()["status"] == "review"
+    assert client.post(
+        "/api/requests/" + second["id"] + "/resolve", json={"reason": "Duplicate"}
+    ).is_success
+    latest, previous = room(client)["messages"]
+    assert latest["resolution"] == "Duplicate" and latest["status"] == "done"
+    assert previous["text"] == first["message"] and previous["status"] == "review"
+    assert previous["received"] and not previous["resolution"]
+
+
 def test_stale_stay(client):
     version = room(client)["version"]
     assert client.post("/api/rooms/101/checkout").is_success
@@ -151,6 +169,23 @@ def test_priority(client):
     rooms = client.get("/api/board").json()["rooms"]
     assert [r["number"] for r in rooms if r["status"] == "dirty"] == [103, 106, 108]
     assert [r["number"] for r in rooms if r["arrival"]] == [102, 103, 106]
+
+
+def test_daily_demo_keeps_work_and_expires_instructions(client, monkeypatch):
+    from datetime import timedelta
+
+    before = room(client, 106)
+    tomorrow = db.now() + timedelta(days=1)
+    monkeypatch.setattr(main, "now", lambda: tomorrow)
+    rooms = client.get("/api/board").json()["rooms"]
+    arrivals = [r for r in rooms if r["arrival"]]
+    assert len(arrivals) == 3 and all(r["status"] != "occupied" for r in arrivals)
+    assert room(client, 106)["tasks"] == before["tasks"]
+    assert not room(client, 105)["notes"]
+    ready = next(r for r in arrivals if r["status"] == "ready")
+    assert client.post(f"/api/rooms/{ready['number']}/demo-checkin").is_success
+    assert not room(client, ready["number"])["arrival"]
+    assert sum(r["arrival"] for r in client.get("/api/board").json()["rooms"]) == 2
 
 
 def test_extract(client, monkeypatch):

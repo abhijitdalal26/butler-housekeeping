@@ -18,7 +18,7 @@ import {
   Sparkles,
   Clock3,
   StickyNote,
-  MessageSquareText,
+  ListChecks,
   Check,
   RefreshCw,
   X,
@@ -42,6 +42,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [receipt, setReceipt] = useState<Panel | null>(null);
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [hidden, hide] = useState<string[]>([]);
@@ -79,13 +80,23 @@ function App() {
   const run: Run = async (url, body, message) => {
     if (busy) return false;
     setBusy(true);
+    setReceipt(null);
     setError("");
     setNotice("");
     try {
       const data = await api(url, body);
       await refresh();
-      if (url === "requests" && data.status !== "done")
-        message += " · Sent for staff review";
+      if (url === "requests") {
+        const submission = body as { room: number; id: string };
+        if (data.status === "review") {
+          message = "Room " + submission.room + " · Sent for staff review";
+          setReceipt({ type: "review", id: submission.id });
+        } else if (data.status === "done") {
+          setReceipt({ type: "detail", room: submission.room });
+        } else {
+          message = "Request received · Still processing";
+        }
+      }
       setPanel(null);
       if (data.moved) {
         hide((h) => h.filter((group) => group !== data.status));
@@ -97,7 +108,10 @@ function App() {
       }
       setNotice(message);
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setNotice(""), 4800);
+      timer.current = window.setTimeout(
+        () => setNotice(""),
+        url === "requests" ? 7500 : 3200,
+      );
       return true;
     } catch (e) {
       setError(
@@ -112,6 +126,7 @@ function App() {
     }
   };
   const review = board?.reviews ?? [];
+  const searching = !!search.trim();
   const rooms =
     board?.rooms.filter((r) =>
       ("room " + r.number + " " + r.category)
@@ -165,7 +180,11 @@ function App() {
               aria-label="Search rooms"
               placeholder="Search rooms"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                hide([]);
+                setNotice("");
+              }}
             />
             {search && (
               <button aria-label="Clear search" onClick={() => setSearch("")}>
@@ -215,7 +234,8 @@ function App() {
             </strong>
             {review.length === 1 && (
               <span className="preview">
-                Room {review[0].room} · “{review[0].message}”
+                Room {review[0].room}
+                <span> · “{review[0].message}”</span>
               </span>
             )}
             <span className="end">
@@ -238,16 +258,19 @@ function App() {
           </div>
         ) : (
           <>
-            <nav>
-              {groups.map(([s, name]) => (
-                <button key={s} className={s} onClick={() => jump(s)}>
-                  {name} <b>{rooms.filter((r) => r.status === s).length}</b>
-                </button>
-              ))}
-            </nav>
-            <div className="grid">
+            {!searching && (
+              <nav aria-label="Jump to room status">
+                {groups.map(([s, name]) => (
+                  <button key={s} className={s} onClick={() => jump(s)}>
+                    {name} <b>{rooms.filter((r) => r.status === s).length}</b>
+                  </button>
+                ))}
+              </nav>
+            )}
+            <div className={"grid" + (searching ? " filtered" : "")}>
               {groups.map(([s, name, Icon]) => {
                 const list = rooms.filter((r) => r.status === s);
+                if (searching && !list.length) return null;
                 const collapsed = hidden.includes(s);
                 return (
                   <section key={s} id={s} className={s}>
@@ -297,6 +320,18 @@ function App() {
         <div role="status" className="toast">
           <CircleCheck />
           {notice}
+          {receipt && (
+            <button onClick={() => open(receipt)}>
+              {receipt.type === "review" ? "Review" : "View room"}
+              <ArrowRight />
+            </button>
+          )}
+          <button
+            aria-label="Dismiss notification"
+            onClick={() => setNotice("")}
+          >
+            <X />
+          </button>
         </div>
       )}
       {panel && board && (
@@ -339,13 +374,22 @@ function Card({ r, board, open, run, busy }: Props) {
       )}
       {r.status === "dirty" ? (
         <>
-          <button className="who" onClick={assign}>
+          <button
+            className="who"
+            onClick={assign}
+            aria-label={
+              person
+                ? "Reassign room " + n + ", currently " + person.name
+                : "Unassigned room " + n
+            }
+          >
             {person ? (
               <>
                 <i className={"avatar a" + person.id}>
                   {initials(person.name)}
                 </i>
                 {person.name}
+                <ChevronDown />
               </>
             ) : (
               <>
@@ -381,18 +425,50 @@ function Card({ r, board, open, run, busy }: Props) {
       ) : r.status === "occupied" ? (
         <>
           <div className="items">
+            {r.tasks.length > 0 && (
+              <h3 className="eyebrow">
+                <ListChecks />
+                Open {r.tasks.length === 1 ? "task" : "tasks"}
+              </h3>
+            )}
             {r.tasks.slice(0, 2).map((task) => (
-              <button key={task.id} onClick={detail}>
-                <MessageSquareText />
-                {task.description}
-              </button>
+              <div className="workline" key={task.id}>
+                <button className="worktext" onClick={detail}>
+                  <span>{task.description}</span>
+                  {task.cleaner && (
+                    <small>
+                      {board.cleaners.find((c) => c.id === task.cleaner)?.name}
+                    </small>
+                  )}
+                </button>
+                <button
+                  className="done"
+                  disabled={busy}
+                  aria-label={"Complete " + task.description + " in room " + n}
+                  onClick={() =>
+                    run(
+                      "tasks/" + task.id + "/complete?version=" + r.version,
+                      undefined,
+                      "Room " + n + " · Task completed",
+                    )
+                  }
+                >
+                  <Check />
+                  Done
+                </button>
+              </div>
             ))}
-            {r.notes.slice(0, 2).map((note, i) => (
-              <button key={i} onClick={detail}>
-                <StickyNote />
-                {note}
+            {!!r.notes.length && (
+              <button className="instructions" onClick={detail}>
+                <strong className="eyebrow">
+                  <StickyNote />
+                  Guest {r.notes.length === 1 ? "instruction" : "instructions"}
+                </strong>
+                {r.notes.slice(0, 2).map((note, i) => (
+                  <span key={i}>{note}</span>
+                ))}
               </button>
-            ))}
+            )}
             {(r.tasks.length > 2 || r.notes.length > 2) && (
               <button onClick={detail}>View all tasks and notes →</button>
             )}

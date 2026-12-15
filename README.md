@@ -39,7 +39,7 @@ A missing key, ambiguous output, timeout or failed validation sends the saved me
 ## Walkthrough
 
 1. Open the review banner and inspect the ambiguous request from room 110.
-2. Send “Extra towels and skip cleaning today” for 101. Without a key, review the message and enter one task and one note. With a key, check both extracted items against the original.
+2. Select Guest request and choose the Task + note example for 101. Without a key, review the message and enter one task and one note. With a key, check both extracted items against the original. Two items and Unclear exercise separate deliveries and staff review.
 3. Complete the towel delivery in room details. The guest stays checked in. Check out, assign a cleaner, mark cleaned and refresh. Open the ready room to check in another fictional guest.
 4. Use POST /api/booking-events in /docs with one event at a time from the [brief](https://heybutler.io/join/intern-exercise). The tests use a fresh schema for the sample sequence.
 
@@ -53,6 +53,8 @@ To deploy, build the root Dockerfile on a Docker host such as Render. Supply DAT
 
 - PostgreSQL row locks and a unique index protect turnover. Guest work cannot change room readiness. Stay identifiers prevent stale instructions crossing into another visit.
 - One snapshot every 15 seconds keeps the client small. At larger properties, paginate history and consider push updates.
+- The first board read each hotel day simulates incoming bookings for up to two dirty rooms and one ready room. It leaves existing assignments, tasks and stays untouched. Check-in consumes that arrival. The demo never auto-resets.
+- Common supply lists can be split into separate tasks. English checks flag conflicting alternatives, room references and negative instructions treated as tasks for review. These conservative checks can route legitimate messages to staff, particularly in other languages.
 - Inference runs outside transactions. The model returns quotes, not database commands. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
 - Booking events use IDs and occurrence time instead of rebuilding a full booking ledger. The sample assumes a single reservation stream per room. Future work includes booking identifiers, migrations, authorization and live PMS integration.
 - Codex assisted with design, implementation, tests and browser checks. The AI integration in the app is separately configurable.

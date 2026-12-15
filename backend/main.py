@@ -44,6 +44,7 @@ def expired(req):
 @app.get("/api/board")
 def board():
     today = now().date()
+    db.refresh_arrivals(today)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         rooms = {
             r.number: {
@@ -96,7 +97,17 @@ def board():
                     }
                 )
             if current:
-                rooms[req.room]["messages"].append(req.message)
+                rooms[req.room]["messages"].append(
+                    {
+                        "id": req.id,
+                        "text": req.message,
+                        "received": req.created.astimezone(db.zone).strftime(
+                            "%d %b · %H:%M"
+                        ),
+                        "status": "review" if expired(req) else req.status,
+                        "resolution": req.reason if req.status == "done" else "",
+                    }
+                )
         return {
             "date": today,
             "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),

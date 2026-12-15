@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Send, X, Plus } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  ChevronDown,
+  Send,
+  X,
+  Plus,
+  LoaderCircle,
+  StickyNote,
+  ListChecks,
+  MessagesSquare,
+  Clock3,
+  UserRoundPlus,
+  Inbox,
+} from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
 
 function submissionId() {
@@ -25,6 +39,9 @@ type Props = {
 export function Panels(props: Props) {
   const { panel: p, open, busy, error } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.scrollTo(0, 0);
+  }, [p]);
   useEffect(() => {
     const d = dialog.current!;
     d.showModal();
@@ -55,7 +72,7 @@ export function Panels(props: Props) {
         <fieldset disabled={busy}>
           <Body {...props} />
         </fieldset>
-        {busy && <p role="status">Saving…</p>}
+        {busy && p.type !== "guest" && <p role="status">Saving…</p>}
         {error && (
           <p className="warning" role="alert">
             {error}
@@ -65,7 +82,7 @@ export function Panels(props: Props) {
     </dialog>
   );
 }
-function Body({ board: b, panel: p, run, open }: Props) {
+function Body({ board: b, panel: p, run, open, busy }: Props) {
   const occupied = b.rooms.filter((r) => r.status === "occupied");
   const [guest, setGuest] = useState(occupied[0]);
   const valid = occupied.some(
@@ -137,7 +154,7 @@ function Body({ board: b, panel: p, run, open }: Props) {
               <textarea
                 required
                 maxLength={800}
-                rows={5}
+                rows={4}
                 placeholder="Could I have extra towels? Please skip cleaning today."
                 value={message}
                 onChange={(e) => {
@@ -146,10 +163,43 @@ function Body({ board: b, panel: p, run, open }: Props) {
                 }}
               />
             </label>
+            {!message && (
+              <div className="examples">
+                <span>Try an example</span>
+                {[
+                  [
+                    "Task + note",
+                    "Can I have extra towels, and please skip cleaning today.",
+                  ],
+                  ["Two items", "Two pillows and a blanket, please."],
+                  ["Unclear", "The usual, please."],
+                ].map(([label, sample]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setMessage(sample);
+                      id.current = "";
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             <p>Shared demo. Please use fictional requests only.</p>
             <button className="primary" disabled={!valid || !message.trim()}>
-              <Send />
-              Send request
+              {busy ? (
+                <>
+                  <LoaderCircle className="spinner" />
+                  <span role="status">Understanding your request…</span>
+                </>
+              ) : (
+                <>
+                  <Send />
+                  Send request
+                </>
+              )}
             </button>
           </form>
         )}
@@ -240,6 +290,9 @@ function Body({ board: b, panel: p, run, open }: Props) {
   if (!("room" in p)) return null;
   const n = p.room,
     r = b.rooms.find((v) => v.number === n)!;
+  const pending = b.reviews.filter((q) => q.room === n && q.current);
+  const selected =
+    p.type === "assign" ? r.tasks.find((t) => t.id === p.task) : undefined;
   if (p.type === "checkout")
     return (
       <>
@@ -265,9 +318,9 @@ function Body({ board: b, panel: p, run, open }: Props) {
   if (p.type === "assign")
     return (
       <>
-        {title("Assign cleaner")}
+        {title(selected?.cleaner ? "Reassign cleaner" : "Assign cleaner")}
         <p>
-          Room {n} · {r.category}
+          Room {n} · {selected?.description ?? r.category}
         </p>
         {b.cleaners.map((c) => (
           <button
@@ -296,11 +349,40 @@ function Body({ board: b, panel: p, run, open }: Props) {
   return (
     <>
       {title("Room " + n)}
-      <p className="capitalize">
-        {r.status} · {r.category}
-        {r.arrival ? " · Arrival today" : ""}
-      </p>
-      <h3>Open tasks</h3>
+      <div className={"room-meta " + r.status}>
+        <strong>{r.status}</strong>
+        {r.category}
+        {r.arrival && (
+          <span className="arrival">
+            <Clock3 />
+            Arrival today
+          </span>
+        )}
+      </div>
+      {pending.map((q) => (
+        <button
+          key={q.id}
+          className="review"
+          onClick={() => open({ type: "review", id: q.id })}
+        >
+          <Inbox /> Review request <ChevronRight />
+        </button>
+      ))}
+      {!!r.notes.length && (
+        <div className="instructions">
+          <h3 className="eyebrow">
+            <StickyNote />
+            Guest instructions
+          </h3>
+          {r.notes.map((v, i) => (
+            <span key={i}>{v}</span>
+          ))}
+        </div>
+      )}
+      <h3 className="section-title">
+        <ListChecks />
+        Open tasks <small>{r.tasks.length}</small>
+      </h3>
       {!r.tasks.length && <p>No open tasks</p>}
       {r.tasks.map((t) => (
         <div className="task" key={t.id}>
@@ -311,12 +393,22 @@ function Body({ board: b, panel: p, run, open }: Props) {
               open({ type: "assign", room: n, task: t.id, version: r.version })
             }
           >
-            {b.cleaners.find((c) => c.id === t.cleaner)?.name ??
-              "Assign cleaner"}
-            <ChevronRight />
+            {t.cleaner ? (
+              <>
+                <span>Assigned cleaner</span>
+                {b.cleaners.find((c) => c.id === t.cleaner)?.name}
+                <ChevronDown />
+              </>
+            ) : (
+              <>
+                <UserRoundPlus />
+                Assign cleaner
+                <ChevronRight />
+              </>
+            )}
           </button>
           <button
-            className="action"
+            className="action filled"
             onClick={() =>
               run(
                 "tasks/" + t.id + "/complete?version=" + r.version,
@@ -332,14 +424,31 @@ function Body({ board: b, panel: p, run, open }: Props) {
           </button>
         </div>
       ))}
-      {!!r.notes.length && <h3>Guest notes</h3>}
-      {r.notes.map((v, i) => (
-        <blockquote key={i}>{v}</blockquote>
-      ))}
-      {!!r.messages.length && <h3>Original requests</h3>}
-      {r.messages.map((v, i) => (
-        <p key={i}>{v}</p>
-      ))}
+      {!!r.messages.length && (
+        <details className="history" open={r.messages.length <= 2}>
+          <summary className="section-title">
+            <MessagesSquare />
+            Original requests <small>{r.messages.length}</small>
+            <ChevronDown />
+          </summary>
+          {r.messages.map((v) => (
+            <blockquote key={v.id}>
+              <small>
+                {v.received} ·{" "}
+                {v.status === "review"
+                  ? "Needs review"
+                  : v.status === "processing"
+                    ? "Processing"
+                    : v.resolution
+                      ? "Closed"
+                      : "Processed"}
+              </small>
+              {v.text}
+              {v.resolution && <small>{v.resolution}</small>}
+            </blockquote>
+          ))}
+        </details>
+      )}
       {r.status === "ready" && (
         <button
           className="primary"

@@ -12,7 +12,13 @@ export type Room = {
   arrival: boolean;
   tasks: Task[];
   notes: string[];
-  messages: string[];
+  messages: {
+    id: string;
+    text: string;
+    received: string;
+    status: "done" | "review" | "processing";
+    resolution: string;
+  }[];
 };
 export type Review = {
   id: string;

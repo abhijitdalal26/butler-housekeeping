@@ -92,6 +92,35 @@ class SubmissionLog(Base):
     )
 
 
+class DemoDay(Base):
+    __tablename__ = "demo_days"
+    day: Mapped[date] = mapped_column(primary_key=True)
+
+
+def refresh_arrivals(today: date):
+    """Simulate the morning arrivals feed once per hotel day, even across workers."""
+    with Session(engine) as s, s.begin():
+        if s.get(DemoDay, today):
+            return
+        s.execute(text("select pg_advisory_xact_lock(11280)"))
+        if s.get(DemoDay, today):
+            return
+        s.add(DemoDay(day=today))
+        rooms = list(s.scalars(select(Room).order_by(Room.number).with_for_update()))
+        if any(r.arrival == today for r in rooms):
+            return
+        for status, count in (("dirty", 2), ("ready", 1)):
+            candidates = [
+                r
+                for r in rooms
+                if r.status == status and (not r.arrival or r.arrival < today)
+            ]
+            if candidates:
+                offset = today.toordinal() % len(candidates)
+                for room in (candidates[offset:] + candidates[:offset])[:count]:
+                    room.arrival = today
+
+
 class Event(Base):
     __tablename__ = "events"
     event_id: Mapped[str] = mapped_column(primary_key=True)
@@ -118,6 +147,7 @@ def seed(*, reset_demo=False):
             ]
         )
         today = now().date()
+        s.add(DemoDay(day=today))
         for i, state in enumerate("ordoodrdro", 101):
             s.add(
                 Room(
