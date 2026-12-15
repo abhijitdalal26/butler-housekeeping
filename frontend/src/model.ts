@@ -154,7 +154,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
       path.startsWith("demo/") ||
       (path === "guest" && !body)
         ? "GET"
-        : path.includes("assignee")
+        : path.includes("assignee") || path.endsWith("/arrival")
           ? "PATCH"
           : "POST",
     headers,

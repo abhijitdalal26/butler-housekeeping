@@ -527,6 +527,37 @@ article + article {
 .room-meta .arrival {
   margin: 0;
 }
+.arrival-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  background: #f4f5f2;
+}
+.arrival-toggle .track {
+  width: 38px;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--muted);
+}
+.arrival-toggle .track::after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+}
+.arrival-toggle[aria-checked="true"] .track {
+  background: var(--ink);
+}
+.arrival-toggle[aria-checked="true"] .track::after {
+  margin-left: auto;
+}
 .drawer .instructions {
   margin: 16px 0;
 }

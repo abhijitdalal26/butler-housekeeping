@@ -426,6 +426,24 @@ def transition(s, r, kind, at):
         r.status = "occupied"
 
 
+class ArrivalUpdate(BaseModel, extra="forbid", strict=True):
+    arrival: bool
+    version: int
+
+
+@app.patch("/api/rooms/{number}/arrival", dependencies=[allow("reception")])
+def update_arrival(number: int, data: ArrivalUpdate):
+    with Session(db.engine) as s, s.begin():
+        r = lock(s, number, data.version)
+        if r.status not in ("dirty", "ready"):
+            conflict("Only dirty or ready rooms can have an expected arrival.")
+        target = now().date() if data.arrival else None
+        if r.arrival != target:
+            r.arrival = target
+            r.version += 1
+        return {"arrival": data.arrival}
+
+
 class CheckIn(BaseModel, extra="forbid"):
     guestName: Annotated[
         str,

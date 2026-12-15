@@ -16,7 +16,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
-import { desk, supervisor } from "./model";
+import { desk, role, supervisor } from "./model";
 import { Workspaces } from "./workspaces";
 import { GuestLinks } from "./sharing";
 
@@ -461,6 +461,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   const n = p.room,
     r = b.rooms.find((v) => v.number === n)!;
   const pending = b.reviews.filter((q) => q.room === n && q.current);
+  const canSetArrival = (desk || role === "manager") && r.status !== "occupied";
   const selected =
     p.type === "assign" ? r.tasks.find((t) => t.id === p.task) : undefined;
   if (p.type !== "detail" && p.version !== r.version)
@@ -610,7 +611,27 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       <div className={"room-meta " + r.status}>
         <strong>{r.status}</strong>
         {r.category}
-        {r.arrival && (
+        {canSetArrival ? (
+          <button
+            type="button"
+            className="arrival-toggle"
+            role="switch"
+            aria-checked={r.arrival}
+            aria-label="Arrival today"
+            onClick={() =>
+              run(
+                "rooms/" + n + "/arrival",
+                { arrival: !r.arrival, version: r.version },
+                "Room " + n + (r.arrival ? " · Arrival removed" : " · Arrival today"),
+              )
+            }
+          >
+            <Clock3 /> Arrival today
+            <span className="space" />
+            {r.arrival ? "On" : "Off"}
+            <span className="track" aria-hidden="true" />
+          </button>
+        ) : r.arrival && (
           <span className="arrival">
             <Clock3 />
             Arrival today

@@ -524,6 +524,54 @@ def test_financial_request_never_becomes_task(client, monkeypatch):
     assert len(client.get("/api/board").json()["approvals"]) == 3
 
 
+def test_manual_arrival(client, monkeypatch):
+    desk = identity(client, "reception")
+    url = "/api/rooms/108/arrival"
+    before = room(client, 108)
+    assert before["status"] == "dirty" and not before["arrival"]
+    mark = {"arrival": True, "version": before["version"]}
+    for role in ("supervisor", "cleaner?cleaner=1"):
+        assert (
+            client.patch(url, headers=identity(client, role), json=mark).status_code
+            == 403
+        )
+    assert client.patch(url, headers=desk, json=mark).is_success
+    marked = room(client, 108)
+    assert marked["arrival"] and marked["tasks"] == before["tasks"]
+    assert client.patch(url, json=mark).status_code == 409
+    monkeypatch.setattr(
+        ai,
+        "structured",
+        lambda *_: {"topic": "rooms", "status": "dirty", "arrivals": True},
+    )
+
+    def arrivals():
+        reply = client.post("/api/manager/chat", json={"question": "Arrivals today?"})
+        return [target["room"] for target in reply.json()["targets"]]
+
+    assert 108 in arrivals()
+    assert client.patch(
+        url, json={"arrival": False, "version": marked["version"]}
+    ).is_success
+    assert 108 not in arrivals()
+    assert client.patch(
+        url, json={"arrival": True, "version": room(client, 108)["version"]}
+    ).is_success
+    task = before["tasks"][0]["id"]
+    assert client.post(f"/api/tasks/{task}/complete").is_success
+    ready = room(client, 108)
+    assert ready["status"] == "ready" and ready["arrival"]
+    assert client.post("/api/rooms/108/demo-checkin", headers=desk).is_success
+    occupied = room(client, 108)
+    assert not occupied["arrival"]
+    assert (
+        client.patch(
+            url, json={"arrival": True, "version": occupied["version"]}
+        ).status_code
+        == 409
+    )
+
+
 def test_arrival_checkin_and_expiry(client):
     desk = identity(client, "reception")
     incoming = room(client, 102)

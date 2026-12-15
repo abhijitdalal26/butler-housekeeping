@@ -97,11 +97,13 @@ function App() {
           message = "Request received · Still processing";
         }
       }
-      setPanel(
-        data.moved && data.status === "occupied"
-          ? { type: "detail", room: data.moved, welcome: true }
-          : null,
-      );
+      if (!url.endsWith("/arrival")) {
+        setPanel(
+          data.moved && data.status === "occupied"
+            ? { type: "detail", room: data.moved, welcome: true }
+            : null,
+        );
+      }
       if (data.moved) {
         selectStatus(data.status);
         hide((h) => h.filter((group) => group !== data.status));
