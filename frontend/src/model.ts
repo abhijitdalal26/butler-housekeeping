@@ -50,6 +50,11 @@ export type Review = {
   reason: string;
 };
 export type Board = {
+  team?: {
+    id: number | null;
+    name: string;
+    jobs: {id:number;room:number;label:string;started:boolean;priority:boolean}[];
+  }[];
   approvals: Omit<Review, "decision" | "current">[];
   date: string;
   rooms: Room[];

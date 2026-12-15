@@ -106,6 +106,17 @@ class GuestReceipt(Base):
     source: Mapped[str] = mapped_column(ForeignKey("requests.id"), primary_key=True)
 
 
+class GuestUpdate(Base):
+    """One guest-visible milestone per request, even if it has several tasks."""
+
+    __tablename__ = "guest_updates"
+    source: Mapped[str] = mapped_column(
+        ForeignKey("guest_receipts.source"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Escalation(Base):
     """A manager decision can stay open independently of delivery and checkout."""
 
@@ -246,10 +257,20 @@ def balance(s, task_ids=None):
             return
         owner = min(counts, key=lambda i: (counts[i], i))
         task.cleaner = owner
+        guest_update(s, task.source, "Assigned")
         if task.origin is None:
             task.origin = TaskOrigin()
         task.origin.assignment = "auto"
         counts[owner] = (counts[owner][0] + 1, task.id)
+
+
+def guest_update(s, source, status):
+    if (
+        source
+        and s.get(GuestReceipt, source)
+        and not s.get(GuestUpdate, (source, status))
+    ):
+        s.add(GuestUpdate(source=source, status=status))
 
 
 def seed(*, reset_demo=False):

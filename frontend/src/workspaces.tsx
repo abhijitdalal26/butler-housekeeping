@@ -126,7 +126,9 @@ export function Tasks({
   busy: boolean;
 }) {
   const person = board.cleaners[0];
-  const [tab, setTab] = useState<"Pending" | "In progress" | "Completed">(
+  const [tab, setTab] = useState<
+    "Pending" | "In progress" | "Completed" | "Team"
+  >(
     board.rooms.some((r) => r.tasks.some((t) => !t.started))
       ? "Pending"
       : "In progress",
@@ -153,28 +155,75 @@ export function Tasks({
         <ArrowLeft />
         Change profile
       </a>
-      <h1>{person.name.split(" ")[0]}’s tasks</h1>
-      <p>
-        {count} open · {board.rooms.length}{" "}
-        {board.rooms.length === 1 ? "room" : "rooms"}
-      </p>
+      {tab === "Team" ? (
+        <>
+          <h1>Team tasks</h1>
+          <p>All open jobs · View only</p>
+        </>
+      ) : (
+        <>
+          <h1>{person.name.split(" ")[0]}’s tasks</h1>
+          <p>
+            {count} open · {board.rooms.length}{" "}
+            {board.rooms.length === 1 ? "room" : "rooms"}
+          </p>
+        </>
+      )}
       <div className="job-tabs" role="group" aria-label="Filter jobs">
-        {(["Pending", "In progress", "Completed"] as const).map((label) => (
-          <button
-            key={label}
-            aria-pressed={label === tab}
-            onClick={() => setTab(label)}
-          >
-            {label}
-            {label === "Pending"
-              ? " " + (count - active)
-              : label === "In progress"
-                ? " " + active
-                : ""}
-          </button>
-        ))}
+        {(["Pending", "In progress", "Completed", "Team"] as const).map(
+          (label) => (
+            <button
+              key={label}
+              aria-pressed={label === tab}
+              onClick={() => setTab(label)}
+            >
+              {label}
+              {label === "Pending"
+                ? " " + (count - active)
+                : label === "In progress"
+                  ? " " + active
+                  : ""}
+            </button>
+          ),
+        )}
       </div>
-      {tab === "Completed" ? (
+      {tab === "Team" ? (
+        board.team?.map((worker) => (
+          <article className="team-list" key={worker.id ?? "unassigned"}>
+            <strong>
+              {worker.name}
+              {worker.id === person.id && " (you)"}
+            </strong>
+            <small>
+              {worker.jobs.length
+                ? worker.jobs.length + " open"
+                : "No open jobs"}
+            </small>
+            {worker.jobs
+              .slice()
+              .sort(
+                (a, b) =>
+                  Number(b.started) - Number(a.started) ||
+                  Number(b.priority) - Number(a.priority),
+              )
+              .map((job) => (
+                <div key={job.id}>
+                  <span>
+                    <b>Room {job.room}</b> · {job.label}
+                    {job.priority && (
+                      <strong className="priority-label">
+                        Priority cleaning
+                      </strong>
+                    )}
+                  </span>
+                  <small className={job.started ? "working" : ""}>
+                    {job.started ? "In progress" : "Pending"}
+                  </small>
+                </div>
+              ))}
+          </article>
+        ))
+      ) : tab === "Completed" ? (
         <JobHistory board={board} />
       ) : (
         <>
@@ -263,7 +312,7 @@ export function Tasks({
 
 type GuestRecord = {
   createdAt: number;
-  completedAt: number | null;
+  updates: { status: string; at: number; time: string }[];
   id: string;
   message: string;
   status: string;
@@ -276,8 +325,8 @@ type GuestRecord = {
 const replies: Record<string, string> = {
   Processing: "Received. I’m checking your request…",
   Assigned: "Housekeeping has your request. A team member is assigned.",
-  "In progress": "Housekeeping is working on it now.",
-  Completed: "All done! Let us know if you need anything else.",
+  "In progress": "Housekeeping started working on your request.",
+  Completed: "Housekeeping completed your request.",
   "Instruction recorded": "I’ve saved your instructions for housekeeping.",
   "Under review": "I’ve passed this to our team for review.",
   "With manager": "Your request is with the manager.",
@@ -343,8 +392,8 @@ export function Guest() {
   }, [processing, updated, refresh]);
   const events = turns
     .flatMap((r) => [
-      { r, at: r.createdAt, done: false },
-      ...(r.completedAt ? [{ r, at: r.completedAt, done: true }] : []),
+      { r, at: r.createdAt, update: null },
+      ...(r.updates ?? []).map((update) => ({ r, at: update.at, update })),
     ])
     .sort((a, b) => a.at - b.at);
   const last = turns.at(-1);
@@ -481,11 +530,22 @@ export function Guest() {
               share updates here.
             </div>
           )}
-          {events.map(({ r, done }) =>
-            done ? (
-              <div key={"done-" + r.id} className="incoming finished">
-                <small>{r.message}</small>
-                <CircleCheck /> Housekeeping completed your request.
+          {events.map(({ r, update }, index) =>
+            update ? (
+              <div
+                key={r.id + update.status}
+                className={
+                  "incoming milestone" +
+                  (update.status === "Completed" ? " finished" : "")
+                }
+              >
+                <div>
+                  <b>Housekeeping</b>
+                  <time>{update.time}</time>
+                </div>
+                {events[index - 1]?.r.id !== r.id && <small>{r.message}</small>}
+                {update.status === "Completed" && <CircleCheck />}{" "}
+                {replies[update.status] || update.status}
               </div>
             ) : (
               <div key={r.id} className="turn">
@@ -518,12 +578,17 @@ export function Guest() {
                   </div>
                 )}
                 {!r.canReply &&
-                  (!r.completedAt || r.status !== "Completed") && (
+                  (!r.updates?.length ||
+                    [
+                      "Reviewed",
+                      "Instruction recorded",
+                      "Processing",
+                      "Sending…",
+                    ].includes(r.status)) && (
                     <div className="incoming">
                       <b>Housekeeping</b>
                       {r.status
                         .split(" · ")
-                        .filter((s) => !r.completedAt || s !== "Completed")
                         .map((s) => replies[s] || s)
                         .join(" ")}
                     </div>

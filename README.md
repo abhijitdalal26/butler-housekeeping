@@ -105,7 +105,7 @@ Chat has a separate shared limit of 10 questions per minute and 100 per hotel da
 | --- | --- | --- |
 | [Manager](https://butlerboard.vercel.app/) | The full property and decisions awaiting approval | Oversee work, preview each role, approve or decline exceptions with a note |
 | [Supervisor](https://butlerboard.vercel.app/supervisor) | Assignments, workloads, complaints and unclear requests | Reassign a job, turn a message into tasks or instructions, or escalate it |
-| [Cleaner](https://butlerboard.vercel.app/cleaner) | Only jobs assigned to the selected profile, with relevant room instructions | Deliver items, mark rooms cleaned and see when the list is clear |
+| [Cleaner](https://butlerboard.vercel.app/cleaner) | Personal assignments and a read-only **Team** tab with every open job grouped by cleaner | Manage your own jobs and see teammates’ rooms, task categories, progress and priority |
 | [Reception](https://butlerboard.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
 | Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and follow progress in the same chat |
 

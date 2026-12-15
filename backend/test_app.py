@@ -346,6 +346,11 @@ def test_four_role_handoff(client, monkeypatch):
     record = client.get("/api/guest", headers=guest).json()["history"][0]
     assert record["status"] == "Completed"
     assert record["completedAt"] >= record["createdAt"]
+    assert [u["status"] for u in record["updates"]] == [
+        "Assigned",
+        "In progress",
+        "Completed",
+    ]
     assert client.post("/api/rooms/101/checkout", headers=desk).is_success
     assert get101(supervisor)["status"] == "dirty"
     assign_and_finish()
@@ -521,6 +526,30 @@ def test_financial_request_never_becomes_task(client, monkeypatch):
     assert len(client.get("/api/board").json()["approvals"]) == 3
 
 
+def test_guest_milestones_survive_fast_multi_task_updates(client, monkeypatch):
+    monkeypatch.setattr(
+        ai, "extract", lambda _: dict(tasks=["Towels", "water"], notes=[], review=False)
+    )
+    headers = {"X-Stay": room(client)["guestLink"].split("#")[1]}
+    payload = {"id": str(uuid4()), "message": "Towels and water"}
+    assert client.post("/api/guest", json=payload, headers=headers).status_code == 202
+
+    def updates():
+        return client.get("/api/guest", headers=headers).json()["history"][0]["updates"]
+
+    tasks = room(client)["tasks"]
+    assert len(tasks) == 2
+    for task in tasks:
+        url = f"/api/tasks/{task['id']}"
+        assert client.post(url + "/start").is_success
+        assert [u["status"] for u in updates()] == ["Assigned", "In progress"]
+        assert client.post(url + "/complete").is_success
+    log = updates()
+    assert log == updates()
+    assert [u["status"] for u in log] == ["Assigned", "In progress", "Completed"]
+    assert log == sorted(log, key=lambda u: u["at"])
+
+
 def test_manual_arrival(client, monkeypatch):
     desk = identity(client, "reception")
     url = "/api/rooms/108/arrival"
@@ -591,14 +620,27 @@ def test_progress_and_reassignment(client):
     worker = identity(client, f"cleaner?cleaner={owner}")
     wrong = identity(client, f"cleaner?cleaner={other}")
     url = f"/api/tasks/{task['id']}"
+
+    def team_job():
+        team = client.get("/api/board", headers=wrong).json()["team"]
+        for person in team:
+            for job in person["jobs"]:
+                if job["id"] == task["id"]:
+                    assert set(job) == {"id", "room", "label", "started", "priority"}
+                    return person["id"], job["started"]
+
+    assert team_job() == (owner, False)
     assert client.post(url + "/start", headers=wrong).status_code == 403
     assert client.post(url + "/start", headers=worker).is_success
+    assert team_job() == (owner, True)
     assert client.post(url + "/start", headers=worker).status_code == 409
     assert room(client, 104)["tasks"][0]["started"]
     assert client.patch(url + "/assignee", json={"cleaner": other}).is_success
     assert room(client, 104)["tasks"][0]["started"] is None
+    assert team_job() == (other, False)
     assert client.post(url + "/start", headers=wrong).is_success
     assert client.post(url + "/complete", headers=wrong).is_success
+    assert team_job() is None
     assert room(client, 104)["completed"][0]["id"] == task["id"]
     assert client.post(url + "/start", headers=wrong).status_code == 409
     assert client.post("/api/rooms/104/checkout").is_success

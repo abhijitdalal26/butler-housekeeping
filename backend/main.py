@@ -1,4 +1,5 @@
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -76,6 +77,20 @@ def guest(x_stay: Annotated[UUID, Header()]):
     with Session(db.engine) as s:
         r = guest_room(s, x_stay)
         history = []
+        updates = {}
+        for update in s.scalars(
+            select(db.GuestUpdate)
+            .join(Request, Request.id == db.GuestUpdate.source)
+            .where(Request.stay == r.stay)
+            .order_by(db.GuestUpdate.at)
+        ):
+            updates.setdefault(update.source, []).append(
+                {
+                    "status": update.status,
+                    "at": update.at.timestamp(),
+                    "time": update.at.astimezone(db.zone).strftime("%d %b · %H:%M"),
+                }
+            )
         work = {
             source: (total, done, started, finished)
             for source, total, done, started, finished in s.execute(
@@ -125,8 +140,18 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     if req.reason
                     else "Instruction recorded"
                 )
+            milestones = updates.get(req.id, [])
+            if total and done == total:
+                milestones.append(
+                    {
+                        "status": "Completed",
+                        "at": finished.timestamp(),
+                        "time": finished.astimezone(db.zone).strftime("%d %b · %H:%M"),
+                    }
+                )
             history.append(
                 {
+                    "updates": milestones,
                     "message": req.message,
                     "id": req.id,
                     "question": req.clarification.question
@@ -254,6 +279,12 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             ).all()
         )
         dispatched = {}
+        team = {}
+        if user.role == "cleaner":
+            team = {
+                c.id: {"id": c.id, "name": c.name, "jobs": []}
+                for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
+            }
         for t, priority in s.execute(
             select(Task, db.CleaningPriority.task)
             .outerjoin(db.CleaningPriority)
@@ -262,6 +293,27 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         ):
             if t.source:
                 dispatched.setdefault(t.source, []).append(t.description)
+            if user.role == "cleaner":
+                # Share categories only. Free-text requests can include guest details.
+                categories = [
+                    label
+                    for label, pattern in manager.TOPICS.items()
+                    if re.search(pattern, t.description, re.I)
+                ]
+                owner = team.setdefault(
+                    t.cleaner, {"id": None, "name": "Unassigned", "jobs": []}
+                )
+                owner["jobs"].append(
+                    {
+                        "id": t.id,
+                        "room": t.room,
+                        "label": "Room turnover"
+                        if t.kind == "turnover"
+                        else ", ".join(categories) or "Guest service",
+                        "started": t.id in started,
+                        "priority": priority is not None,
+                    }
+                )
             rooms[t.room]["tasks"].append(
                 {
                     "id": t.id,
@@ -380,6 +432,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             rooms = {n: r for n, r in rooms.items() if r["tasks"]}
         return {
             "date": today,
+            **({"team": list(team.values())} if user.role == "cleaner" else {}),
             "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),
             "cleaners": [
                 {"id": c.id, "name": c.name}
@@ -513,6 +566,7 @@ def assign(id: int, data: Assignment, version: int | None = None):
             if progress:
                 s.delete(progress)
         task.cleaner = data.cleaner
+        db.guest_update(s, task.source, "Assigned")
         return {"ok": True}
 
 
@@ -529,6 +583,7 @@ def start_task(
         if s.get(db.WorkStarted, id):
             conflict("This task is already in progress.")
         s.add(db.WorkStarted(task=id))
+        db.guest_update(s, task.source, "In progress")
         return {"status": "started"}
 
 
@@ -788,6 +843,7 @@ def process_message(id, number, message, capped, *, ask_guest):
         if req.status == "processing":
             if approval:
                 s.add(db.Escalation(source=id, reason=approval))
+                db.guest_update(s, id, "With manager")
             if req.stay != r.stay:
                 req.status = "review"
                 req.reason = "Stay ended while processing."
@@ -801,6 +857,8 @@ def process_message(id, number, message, capped, *, ask_guest):
                 else:
                     r.version += 1
                 req.status = "review" if followup or reason else "done"
+                if req.status == "review":
+                    db.guest_update(s, id, "Under review")
                 req.reason = " ".join(filter(None, [followup, reason]))
         return {"status": req.status, "escalated": bool(s.get(db.Escalation, id))}
 
@@ -818,6 +876,7 @@ def escalate(id: str, data: Escalate):
         if (req.status != "review" and not expired(req)) or s.get(db.Escalation, id):
             conflict("This request is no longer available for escalation.")
         s.add(db.Escalation(source=id, reason=data.reason))
+        db.guest_update(s, id, "With manager")
         req.status = "done"
         req.reason = "Escalated · " + data.reason
         return {"status": "escalated"}
@@ -837,6 +896,7 @@ def decide(id: str, data: Decision):
         if case.decision:
             conflict("A manager already decided this request.")
         case.decision = data.decision
+        db.guest_update(s, id, "Manager reviewed")
         case.outcome = data.outcome
         return {"status": case.decision}
 

@@ -366,6 +366,34 @@ a {
   }
 }
 
+.team-list,
+.team-list > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+.team-list > div {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.team-list small {
+  color: #53645d;
+}
+.team-list .working {
+  color: #196342;
+  background: #e6f4eb;
+  padding: 5px 7px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+@media (max-width: 420px) {
+  .shift .job-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
 .job-tabs {
   display: flex;
   gap: 3px;
@@ -641,19 +669,35 @@ a.whatsapp {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.finished small {
+.milestone > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: #1d6247;
+  font-size: 13px;
+  margin-bottom: 5px;
+  flex-wrap: wrap;
+}
+.milestone time {
+  font-size: 12px;
+  color: #486558;
+}
+.milestone small {
   display: block;
   color: #486558;
   border-left: 3px solid #93bb9f;
   padding-left: 8px;
   margin-bottom: 8px;
 }
+.milestone {
+  background: #edf4ee;
+}
 .finished svg {
   vertical-align: middle;
   color: #24704e;
 }
 .turn,
-.finished {
+.milestone {
   margin-top: 12px;
   background: white;
   border: 1px solid var(--line);
