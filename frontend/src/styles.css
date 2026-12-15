@@ -284,6 +284,9 @@ b {
   font-weight: 650;
 }
 article {
+  scroll-margin: 70px 0 80px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: white;
   border-radius: 13px;
   padding: 15px 18px 17px;

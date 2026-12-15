@@ -1,4 +1,7 @@
-import os, json
+import json
+import os
+import re
+
 import httpx
 from pydantic import BaseModel, ConfigDict
 
@@ -22,12 +25,12 @@ def extract(message: str):
     model = os.getenv("AI_MODEL", "gpt-4.1-mini")
     headers = {"Authorization": "Bearer " + key}
     if provider == "openai":
-        payload = dict(
-            model=model,
-            instructions=PROMPT,
-            input=message,
-            store=False,
-            text={
+        payload = {
+            "model": model,
+            "instructions": PROMPT,
+            "input": message,
+            "store": False,
+            "text": {
                 "format": {
                     "type": "json_schema",
                     "name": "housekeeping",
@@ -35,7 +38,7 @@ def extract(message: str):
                     "schema": Result.model_json_schema(),
                 }
             },
-        )
+        }
         response = (
             httpx.post(base + "/responses", headers=headers, json=payload, timeout=12)
             .raise_for_status()
@@ -48,14 +51,14 @@ def extract(message: str):
             if part["type"] == "output_text"
         )
     elif provider == "compatible":
-        payload = dict(
-            model=model,
-            messages=[
+        payload = {
+            "model": model,
+            "messages": [
                 {"role": "system", "content": PROMPT},
                 {"role": "user", "content": message},
             ],
-            response_format={"type": "json_object"},
-        )
+            "response_format": {"type": "json_object"},
+        }
         response = (
             httpx.post(
                 base + "/chat/completions", headers=headers, json=payload, timeout=12
@@ -69,6 +72,48 @@ def extract(message: str):
     return json.loads(raw)
 
 
+def covers_message(message, items):
+    """Reject omitted clauses, invented quotes and duplicate work."""
+    remaining = message.casefold()
+    for item in sorted(items, key=len, reverse=True):
+        phrase = item.strip().casefold()
+        if not phrase or phrase not in remaining:
+            return False
+        remaining = remaining.replace(phrase, " ", 1)
+    # Only greetings, connectors and polite framing may remain.
+    filler = {
+        "hi",
+        "hello",
+        "could",
+        "can",
+        "would",
+        "you",
+        "i",
+        "we",
+        "please",
+        "have",
+        "get",
+        "me",
+        "us",
+        "and",
+        "also",
+        "thanks",
+        "thank",
+        "kindly",
+        "bring",
+        "send",
+        "deliver",
+        "some",
+        "a",
+        "an",
+        "the",
+        "to",
+        "my",
+        "room",
+    }
+    return set(re.findall(r"\w+", remaining)) <= filler
+
+
 def interpret(message):
     try:
         result = Result.model_validate(extract(message))
@@ -76,13 +121,21 @@ def interpret(message):
         if (
             result.review
             or not 1 <= len(items) <= 12
-            or any(
-                not i.strip() or i.casefold() not in message.casefold() for i in items
-            )
+            or not covers_message(message, items)
         ):
             return None, "Please clarify the guest's instructions."
         return result, ""
-    except Exception:
+    except (
+        httpx.HTTPError,
+        TimeoutError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        StopIteration,
+        AttributeError,
+    ):
         return (
             None,
             "Automatic processing unavailable. Please review the original message.",

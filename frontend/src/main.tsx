@@ -87,6 +87,14 @@ function App() {
       if (url === "requests" && data.status !== "done")
         message += " · Sent for staff review";
       setPanel(null);
+      if (data.moved) {
+        hide((h) => h.filter((group) => group !== data.status));
+        requestAnimationFrame(() => {
+          const card = document.getElementById("room-" + data.moved);
+          card?.focus({ preventScroll: true });
+          card?.closest("article")?.scrollIntoView({ block: "nearest" });
+        });
+      }
       setNotice(message);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setNotice(""), 4800);
@@ -315,6 +323,7 @@ function Card({ r, board, open, run, busy }: Props) {
     <article>
       <button
         className="room"
+        id={"room-" + n}
         onClick={detail}
         aria-label={"Room " + n + " details"}
       >
@@ -384,6 +393,9 @@ function Card({ r, board, open, run, busy }: Props) {
                 {note}
               </button>
             ))}
+            {(r.tasks.length > 2 || r.notes.length > 2) && (
+              <button onClick={detail}>View all tasks and notes →</button>
+            )}
             {board.reviews.some((q) => q.room === n && q.current) && (
               <button
                 onClick={() =>

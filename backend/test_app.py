@@ -1,8 +1,10 @@
 from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from backend import main, db, ai
+
+from backend import ai, db, main
 
 
 @pytest.fixture
@@ -54,21 +56,23 @@ def test_events(client):
     ]:
         assert client.post(
             "/api/booking-events",
-            json=dict(
-                event_id=f"e{id}",
-                type=kind,
-                room=str(n),
-                occurred_at=f"2027-01-10T{hour:02}:00:00Z",
-            ),
+            json={
+                "event_id": f"e{id}",
+                "type": kind,
+                "room": str(n),
+                "occurred_at": f"2027-01-10T{hour:02}:00:00Z",
+            },
         ).is_success
     assert len(room(client)["tasks"]) == 1
     assert room(client, 102)["status"] == "occupied"
 
 
 def request():
-    return dict(
-        room=101, message="Extra towels and skip cleaning today", id=str(uuid4())
-    )
+    return {
+        "room": 101,
+        "message": "Extra towels and skip cleaning today",
+        "id": str(uuid4()),
+    }
 
 
 @pytest.mark.parametrize("failure", ["missing", "timeout", "malformed", "checkout"])
@@ -108,7 +112,36 @@ def test_review(client, monkeypatch, failure):
 
 
 def extraction():
-    return dict(tasks=["Extra towels"], notes=["skip cleaning today"], review=False)
+    return {
+        "tasks": ["Extra towels"],
+        "notes": ["skip cleaning today"],
+        "review": False,
+    }
+
+
+def test_budget_ignores_seed_data(client, monkeypatch):
+    monkeypatch.setenv("AI_DAILY_LIMIT", "1")
+    monkeypatch.setattr(ai, "extract", lambda message: extraction())
+    for status in ["done", "review"]:
+        assert client.post("/api/requests", json=request()).json()["status"] == status
+
+
+def test_stale_stay(client):
+    version = room(client)["version"]
+    assert client.post("/api/rooms/101/checkout").is_success
+    t = room(client)["tasks"][0]["id"]
+    assert client.post(f"/api/tasks/{t}/complete").is_success
+    assert client.post("/api/rooms/101/demo-checkin").is_success
+    assert (
+        client.post("/api/requests", json={**request(), "version": version}).status_code
+        == 409
+    )
+
+
+def test_priority(client):
+    rooms = client.get("/api/board").json()["rooms"]
+    assert [r["number"] for r in rooms if r["status"] == "dirty"] == [103, 106, 108]
+    assert [r["number"] for r in rooms if r["arrival"]] == [102, 103, 106]
 
 
 def test_extract(client, monkeypatch):

@@ -2,15 +2,17 @@ import os
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
-from typing import Literal, Annotated
+from typing import Annotated, Literal
 from uuid import UUID
+
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, AwareDatetime, Field, StringConstraints
-from sqlalchemy import select, text, func
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
-from . import db, ai
-from .db import Room, Task, Request, Note, Cleaner, Event, now, uid
+
+from . import ai, db
+from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
 
 
 @asynccontextmanager
@@ -44,21 +46,26 @@ def board():
     today = now().date()
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         rooms = {
-            r.number: dict(
-                number=r.number,
-                category=r.category,
-                status=r.status,
-                arrival=r.arrival == today,
-                version=r.version,
-                tasks=[],
-                notes=[],
-                messages=[],
-            )
+            r.number: {
+                "number": r.number,
+                "category": r.category,
+                "status": r.status,
+                "arrival": r.arrival == today,
+                "version": r.version,
+                "tasks": [],
+                "notes": [],
+                "messages": [],
+            }
             for r in s.scalars(select(Room).order_by(Room.number))
         }
         for t in s.scalars(select(Task).where(Task.closed == None).order_by(Task.id)):
             rooms[t.room]["tasks"].append(
-                dict(id=t.id, kind=t.kind, description=t.description, cleaner=t.cleaner)
+                {
+                    "id": t.id,
+                    "kind": t.kind,
+                    "description": t.description,
+                    "cleaner": t.cleaner,
+                }
             )
         for n, desc in s.execute(
             select(Request.room, Note.description)
@@ -80,25 +87,25 @@ def board():
             current = bool(stay and req.stay == stay)
             if req.status == "review" or expired(req):
                 reviews.append(
-                    dict(
-                        id=req.id,
-                        room=req.room,
-                        message=req.message,
-                        reason=req.reason or "Processing interrupted.",
-                        current=current,
-                    )
+                    {
+                        "id": req.id,
+                        "room": req.room,
+                        "message": req.message,
+                        "reason": req.reason or "Processing interrupted.",
+                        "current": current,
+                    }
                 )
             if current:
                 rooms[req.room]["messages"].append(req.message)
-        return dict(
-            date=today,
-            rooms=sorted(rooms.values(), key=lambda r: not r["arrival"]),
-            cleaners=[
-                dict(id=c.id, name=c.name)
+        return {
+            "date": today,
+            "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),
+            "cleaners": [
+                {"id": c.id, "name": c.name}
                 for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
             ],
-            reviews=reviews,
-        )
+            "reviews": reviews,
+        }
 
 
 def transition(s, r, kind, at):
@@ -132,7 +139,7 @@ def change(
         if r.status != ("occupied" if action == "checkout" else "ready"):
             conflict("Room status already changed.")
         transition(s, r, action, now())
-        return {"status": r.status}
+        return {"status": r.status, "moved": number}
 
 
 class Assignment(BaseModel):
@@ -170,7 +177,10 @@ def complete(id: int, version: int | None = None):
                 conflict("Room is no longer dirty.")
             r.status = "ready"
         task.closed = now()
-        return {"status": r.status}
+        return {
+            "status": r.status,
+            "moved": r.number if task.kind == "turnover" else None,
+        }
 
 
 Line = Annotated[
@@ -225,8 +235,8 @@ def submit(data: Submission):
         def count(start):
             return s.scalar(
                 select(func.count())
-                .select_from(Request)
-                .where(Request.created >= start)
+                .select_from(db.SubmissionLog)
+                .where(db.SubmissionLog.created >= start)
             )
 
         if count(now() - timedelta(minutes=1)) >= 20:
@@ -234,6 +244,7 @@ def submit(data: Submission):
         capped = count(now().replace(hour=0, minute=0, second=0, microsecond=0)) >= int(
             os.getenv("AI_DAILY_LIMIT", "100")
         )
+        s.add(db.SubmissionLog(id=id))
         s.add(
             Request(
                 id=id,

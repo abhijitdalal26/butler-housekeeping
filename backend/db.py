@@ -1,10 +1,11 @@
 import os
-from datetime import datetime, date
-from zoneinfo import ZoneInfo
+from datetime import date, datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
+
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, DateTime, ForeignKey, Index, select, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
+from sqlalchemy import DateTime, ForeignKey, Index, create_engine, select, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 load_dotenv()
 zone = ZoneInfo(os.getenv("HOTEL_TIMEZONE", "Asia/Kolkata"))
@@ -81,6 +82,16 @@ class Note(Base):
     expires: Mapped[date | None]
 
 
+class SubmissionLog(Base):
+    """Budget only guest submissions, excluding demo fixtures and booking alerts."""
+
+    __tablename__ = "submission_log"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, index=True
+    )
+
+
 class Event(Base):
     __tablename__ = "events"
     event_id: Mapped[str] = mapped_column(primary_key=True)
@@ -89,10 +100,13 @@ class Event(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-def seed():
+def seed(*, reset_demo=False):
     Base.metadata.create_all(engine)
     with Session(engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11280)"))
+        if reset_demo:
+            for table in reversed(Base.metadata.sorted_tables):
+                s.execute(table.delete())
         if s.scalar(select(Room).limit(1)):
             return
         s.add_all(

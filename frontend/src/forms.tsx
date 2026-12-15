@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Send, X, Plus } from "lucide-react";
 import { Board, Panel, Run, initials } from "./model";
 
+function submissionId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (v, i) =>
+      ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 type Props = {
   board: Board;
   panel: Panel;
@@ -56,7 +68,10 @@ export function Panels(props: Props) {
 function Body({ board: b, panel: p, run, open }: Props) {
   const occupied = b.rooms.filter((r) => r.status === "occupied");
   const [guest, setGuest] = useState(occupied[0]);
-  const id = useRef(crypto.randomUUID());
+  const valid = occupied.some(
+    (r) => r.number === guest?.number && r.version === guest.version,
+  );
+  const id = useRef("");
   const [message, setMessage] = useState("");
   const [tasks, setTasks] = useState("");
   const [notes, setNotes] = useState("");
@@ -79,6 +94,8 @@ function Body({ board: b, panel: p, run, open }: Props) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (!valid) return;
+              id.current ||= submissionId();
               run(
                 "requests",
                 {
@@ -94,14 +111,20 @@ function Body({ board: b, panel: p, run, open }: Props) {
             <label>
               Room
               <select
-                value={guest.number}
+                required
+                value={valid ? guest.number : ""}
                 onChange={(e) => {
-                  id.current = crypto.randomUUID();
+                  id.current = "";
                   setGuest(
                     occupied.find((r) => r.number === Number(e.target.value))!,
                   );
                 }}
               >
+                {!valid && (
+                  <option value="" disabled>
+                    Room changed. Select again
+                  </option>
+                )}
                 {occupied.map((r) => (
                   <option key={r.number} value={r.number}>
                     {r.number} · {r.category}
@@ -119,12 +142,12 @@ function Body({ board: b, panel: p, run, open }: Props) {
                 value={message}
                 onChange={(e) => {
                   setMessage(e.target.value);
-                  id.current = crypto.randomUUID();
+                  id.current = "";
                 }}
               />
             </label>
             <p>Shared demo. Please use fictional requests only.</p>
-            <button className="primary" disabled={!message.trim()}>
+            <button className="primary" disabled={!valid || !message.trim()}>
               <Send />
               Send request
             </button>
@@ -153,7 +176,7 @@ function Body({ board: b, panel: p, run, open }: Props) {
   if (p.type === "review") {
     const q = b.reviews.find((v) => v.id === p.id);
     if (!q) return title("Already reviewed");
-    const hasWork = tasks.trim() || notes.trim();
+    const hasWork = q.current && (tasks.trim() || notes.trim());
     return (
       <>
         {title("Review · Room " + q.room)}
@@ -165,8 +188,8 @@ function Body({ board: b, panel: p, run, open }: Props) {
             run(
               "requests/" + q.id + "/resolve",
               {
-                tasks: lines(tasks),
-                notes: lines(notes),
+                tasks: q.current ? lines(tasks) : [],
+                notes: q.current ? lines(notes) : [],
                 reason: hasWork ? "" : reason,
               },
               "Review resolved for room " + q.room,
