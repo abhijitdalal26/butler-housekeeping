@@ -672,7 +672,7 @@ def test_chat_answers_and_limits(client, monkeypatch):
     assert "Maya Patel" in ask("workload")
     assert "110" in ask("review")
     assert "Extra towels" in ask("tasks", room=104)
-    assert "102" in ask("rooms", arrivals=True)
+    assert "1 room with an arrival today" in ask("rooms", arrivals=True, status="ready")
     assert "only read" in ask("unsupported")
     task = room(client, 104)["tasks"][0]
     assert client.post(f"/api/tasks/{task['id']}/complete").is_success

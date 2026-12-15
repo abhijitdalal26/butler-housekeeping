@@ -95,6 +95,7 @@ def answer(q: Report, board: dict, jobs: list) -> str:
         for t in r["tasks"]
         if not q.cleaner or t["cleaner"] in owners
     ]
+    open_count = f"{len(tasks)} open job" + ("" if len(tasks) == 1 else "s")
     if q.topic == "workload":
         counts = sorted(
             (sum(t["cleaner"] == i for _, t in tasks), name)
@@ -126,7 +127,7 @@ def answer(q: Report, board: dict, jobs: list) -> str:
             room = rooms[0]
             lines.insert(0, f"Room {room['number']} is {room['status']}.")
             lines.extend("Note · " + note for note in room["notes"])
-        return "\n".join([f"{len(tasks)} open jobs.", *lines])
+        return "\n".join([f"{open_count}.", *lines])
     lines = []
     for state in ("dirty", "occupied", "ready"):
         group = [str(r["number"]) for r in rooms if r["status"] == state]
@@ -135,9 +136,14 @@ def answer(q: Report, board: dict, jobs: list) -> str:
                 f"{state.title()} ({len(group)}) · " + (", ".join(group) or "none")
             )
     if q.arrivals:
-        lines.insert(0, f"{len(rooms)} rooms with arrivals today")
+        lines.insert(
+            0,
+            "1 room with an arrival today"
+            if len(rooms) == 1
+            else f"{len(rooms)} rooms with arrivals today",
+        )
     if q.topic == "summary":
         lines.append(
-            f"{len(tasks)} open jobs · {len(board['reviews'])} for review · {len(board['approvals'])} awaiting approval"
+            f"{open_count} · {len(board['reviews'])} for review · {len(board['approvals'])} awaiting approval"
         )
     return "\n".join(lines)
