@@ -151,3 +151,21 @@ def test_extract(client, monkeypatch):
     assert r["notes"] == ["skip cleaning today"]
     assert client.post(f"/api/tasks/{r['tasks'][0]['id']}/complete").is_success
     assert room(client)["status"] == "occupied"
+
+
+def test_reset_only_in_isolated_test_schema(client):
+    assert client.post("/api/rooms/101/checkout").is_success
+    db.seed(reset_demo=True)
+    assert room(client)["status"] == "occupied"
+    assert room(client)["tasks"] == []
+
+
+def test_simultaneous_checkout(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(
+            workers.map(lambda _: client.post("/api/rooms/101/checkout"), range(2))
+        )
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    assert len(room(client)["tasks"]) == 1

@@ -26,4 +26,3 @@ Duplicate checkout, late booking, stale stay, timeout, narrow viewport.
 ### 3. Delivery
 - [x] Document configuration in README.md, package the built client and server in Dockerfile, verify a local production build and commit.
 - [x] Review the complete change and rerun tests after corrections.
-
