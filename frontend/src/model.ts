@@ -12,6 +12,7 @@ export type Task = {
   cleaner: number | null;
 };
 export type Room = {
+  saving?: boolean;
   completed?: {
     origin?: TaskOrigin;
     id: number;
@@ -72,10 +73,51 @@ export type Panel =
       task?: number;
       version?: number;
     };
+export type RoomEdit =
+  | { room: Room; arrival: boolean }
+  | { room: Room; task: number; cleaner: number }
+  | { room: Room; task: number; started: string };
+
+// Apply only to the snapshot the user edited. A newer server version wins.
+export function applyEdit(board: Board, edit: RoomEdit, saving: boolean): Board {
+  const target = board.rooms.find((r) => r.number === edit.room.number);
+  if (!target || target.version !== edit.room.version) return board;
+  const room = { ...target, saving, version: target.version + (saving ? 0 : 1) };
+  let team = board.team;
+  if ("arrival" in edit) {
+    room.arrival = edit.arrival;
+  } else {
+    room.tasks = room.tasks.map((t): Task => {
+      if (t.id !== edit.task) return t;
+      if ("started" in edit) return { ...t, started: edit.started };
+      if (edit.cleaner === t.cleaner) return t;
+      return {
+        ...t, cleaner: edit.cleaner, started: null,
+        origin: {
+          processed: t.origin?.processed ?? null,
+          assignment: t.cleaner == null ? "manual" : "reassigned",
+        },
+      };
+    });
+    if ("started" in edit) {
+      team = team?.map((person) => ({
+        ...person,
+        jobs: person.jobs.map((job) =>
+          job.id === edit.task ? { ...job, started: true } : job,
+        ),
+      }));
+    }
+  }
+  const rooms = board.rooms.map((r) => r === target ? room : r);
+  if ("arrival" in edit) rooms.sort((a, b) => Number(b.arrival) - Number(a.arrival) || a.number - b.number);
+  return { ...board, rooms, team };
+}
+
 export type Run = (
   url: string,
   body: unknown,
   notice: string,
+  edit?: RoomEdit,
 ) => Promise<boolean>;
 const [section, profile] = location.pathname.split("/").slice(1);
 export const role = section === "housekeeping" ? "cleaner" : section || "manager";

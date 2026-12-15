@@ -42,6 +42,7 @@ type Props = {
 };
 export function Panels(props: Props) {
   const { panel: p, open, busy, error } = props;
+  const saving = "room" in p && props.board.rooms.some((r) => r.number === p.room && r.saving);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.scrollTo(0, 0);
@@ -73,10 +74,10 @@ export function Panels(props: Props) {
         >
           <X />
         </button>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || saving}>
           <Body {...props} />
         </fieldset>
-        {busy && p.type !== "guest" && <p role="status">Saving…</p>}
+        {(busy || saving) && p.type !== "guest" && <p role="status">Saving…</p>}
         {error && (
           <p className="warning" role="alert">
             {error}
@@ -464,7 +465,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   const canSetArrival = (desk || role === "manager") && r.status !== "occupied";
   const selected =
     p.type === "assign" ? r.tasks.find((t) => t.id === p.task) : undefined;
-  if (p.type !== "detail" && p.version !== r.version)
+  if ((p.type !== "detail" && p.version !== r.version) || (p.type === "assign" && !selected))
     return (
       <>
         {title("Room " + n + " has changed")}
@@ -566,7 +567,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         </button>
       </>
     );
-  if (p.type === "assign")
+  if (p.type === "assign" && selected)
     return (
       <>
         {title(selected?.cleaner ? "Reassign housekeeper" : "Assign housekeeper")}
@@ -582,6 +583,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                 "tasks/" + p.task + "/assignee?version=" + p.version,
                 { cleaner: c.id },
                 c.name + " assigned to room " + n,
+                { room: r, task: selected.id, cleaner: c.id },
               )
             }
           >
@@ -623,6 +625,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                 "rooms/" + n + "/arrival",
                 { arrival: !r.arrival, version: r.version },
                 "Room " + n + (r.arrival ? " · Arrival removed" : " · Arrival today"),
+                { room: r, arrival: !r.arrival },
               )
             }
           >

@@ -54,7 +54,7 @@ export function useSnapshot<T>(path: "board" | "guest" | "demo/cleaner" | null) 
       window.removeEventListener("online", reconnect);
     };
   }, [path, expired, refresh]);
-  return { data, updated, failure, refresh };
+  return { data, setData, updated, failure, refresh };
 }
 
 export function LastUpdated({ at }: { at?: Date }) {

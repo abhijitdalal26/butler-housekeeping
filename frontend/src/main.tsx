@@ -33,7 +33,7 @@ import "./styles.css";
 import "./workspaces.css";
 import { role, desk, supervisor } from "./model";
 import { Back, Guest, Picker, Tasks } from "./workspaces";
-import { api, Board, Room, Panel, Run, initials } from "./model";
+import { api, applyEdit, Board, Room, RoomEdit, Panel, Run, initials } from "./model";
 import { ManagerChat } from "./ManagerChat";
 import { RequestHistory } from "./RequestHistory";
 import { JobHistory } from "./history";
@@ -46,7 +46,12 @@ const groups = [
 ] as const;
 
 function App() {
-  const { data: board, updated, failure: stale, refresh } = useSnapshot<Board>("board");
+  const { data, setData, updated, failure: stale, refresh } = useSnapshot<Board>("board");
+  const [pending, setPending] = useState<RoomEdit[]>([]);
+  // Polls can still update unrelated rooms while a write is in flight.
+  const board = pending.reduce<Board | undefined>(
+    (snapshot, edit) => snapshot && applyEdit(snapshot, edit, true), data,
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -72,14 +77,23 @@ function App() {
     setError("");
     setNotice("");
   }
-  const run: Run = async (url, body, message) => {
+  const run: Run = async (url, body, message, edit) => {
     if (busy) return false;
-    setBusy(true);
+    if (edit) {
+      if (pending.some((e) => e.room.number === edit.room.number)) return false;
+      setPending((list) => [...list, edit]);
+      if ("cleaner" in edit) setPanel(null);
+    } else setBusy(true);
     setReceipt(null);
     setError("");
     setNotice("");
     try {
       const data = await api(url, body);
+      if (edit) {
+        setData((snapshot) => snapshot && applyEdit(snapshot, edit, false));
+        void refresh();
+        return true;
+      }
       await refresh();
       if (url === "requests") {
         const submission = body as { room: number; id: string };
@@ -97,13 +111,11 @@ function App() {
           message = "Request received · Still processing";
         }
       }
-      if (!url.endsWith("/arrival")) {
-        setPanel(
-          data.moved && data.status === "occupied"
-            ? { type: "detail", room: data.moved, welcome: true }
-            : null,
-        );
-      }
+      setPanel(
+        data.moved && data.status === "occupied"
+          ? { type: "detail", room: data.moved, welcome: true }
+          : null,
+      );
       if (data.moved) {
         selectStatus(data.status);
         hide((h) => h.filter((group) => group !== data.status));
@@ -121,15 +133,16 @@ function App() {
       );
       return true;
     } catch (e) {
-      setError(
+      const reason =
         e instanceof Error && e.name === "Error"
           ? e.message
-          : "Connection interrupted. Please retry.",
-      );
+          : "Connection interrupted. Check the latest status before retrying.";
+      setError(edit ? "Room " + edit.room.number + " · " + reason : reason);
       refresh();
       return false;
     } finally {
-      setBusy(false);
+      if (edit) setPending((list) => list.filter((e) => e !== edit));
+      else setBusy(false);
     }
   };
   const review = board?.reviews ?? [];
@@ -408,7 +421,7 @@ function App() {
                             board={board}
                             open={open}
                             run={run}
-                            busy={busy}
+                            busy={busy || !!r.saving}
                           />
                         ))
                       ) : (
@@ -486,6 +499,7 @@ function Card({ r, board, open, run, busy }: Props) {
         <span>{r.category}</span>
         <ChevronRight />
       </button>
+      {r.saving && <small role="status">Saving…</small>}
       {role === "manager" && decisions.length > 0 && (
         <button
           className="room-alert decision"
@@ -554,6 +568,7 @@ function Card({ r, board, open, run, busy }: Props) {
         <>
           <button
             className="who"
+            disabled={busy}
             onClick={assign}
             aria-label={
               person
@@ -595,7 +610,7 @@ function Card({ r, board, open, run, busy }: Props) {
               Mark cleaned
             </button>
           ) : (
-            <button className="action filled" onClick={assign}>
+            <button className="action filled" disabled={busy} onClick={assign}>
               <UserRoundPlus />
               Assign housekeeper
             </button>
@@ -615,6 +630,7 @@ function Card({ r, board, open, run, busy }: Props) {
                 <div className="workline">
                   <button
                     className="worktext"
+                    disabled={busy}
                     onClick={() =>
                       open({
                         type: "assign",

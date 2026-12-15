@@ -309,6 +309,7 @@ export function Tasks({
             <article key={r.number} className="job">
               <div className={"room-meta " + r.status}>
                 <strong>Room {r.number}</strong>
+                {r.saving && <small role="status">Saving…</small>}
                 {r.status}
                 {r.arrival && (
                   <span className="arrival">
@@ -335,23 +336,25 @@ export function Tasks({
                   </strong>
                   {!t.started ? (
                     <button
-                      disabled={busy}
+                      disabled={busy || r.saving}
                       className="primary"
-                      onClick={() =>
+                      onClick={() => {
+                        setTab("In progress");
                         run(
                           "tasks/" + t.id + "/start?version=" + r.version,
                           undefined,
                           "Work started in room " + r.number,
+                          { room: r, task: t.id, started: new Date().toISOString() },
                         ).then((ok) => {
-                          if (ok) setTab("In progress");
-                        })
-                      }
+                          if (!ok) setTab((current) => current === "In progress" ? "Assigned" : current);
+                        });
+                      }}
                     >
                       {t.kind === "turnover" ? "Start cleaning" : "Start task"}
                     </button>
                   ) : (
                     <button
-                      disabled={busy}
+                      disabled={busy || r.saving}
                       className="primary"
                       onClick={() =>
                         run(
