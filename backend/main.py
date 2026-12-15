@@ -94,6 +94,10 @@ def board():
                         "message": req.message,
                         "reason": req.reason or "Processing interrupted.",
                         "current": current,
+                        "previous": bool(req.stay and not current),
+                        "received": req.created.astimezone(db.zone).strftime(
+                            "%d %b · %H:%M"
+                        ),
                     }
                 )
             if current:
@@ -115,19 +119,25 @@ def board():
                 {"id": c.id, "name": c.name}
                 for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
             ],
-            "reviews": reviews,
+            "reviews": reviews[::-1],
         }
 
 
 def transition(s, r, kind, at):
+    unfinished = {}
     for task in s.scalars(
         select(Task).where(Task.room == r.number, Task.closed == None)
     ):
         task.closed = now()
         if task.source:
-            req = s.get(Request, task.source)
-            req.status = "review"
-            req.reason = "Stay ended with unfinished work. Confirm the handover."
+            name = s.get(Cleaner, task.cleaner).name if task.cleaner else "Unassigned"
+            unfinished.setdefault(task.source, []).append(
+                f"{task.description} ({name})"
+            )
+    for source, items in unfinished.items():
+        req = s.get(Request, source)
+        req.status = "review"
+        req.reason = "Unfinished at departure — " + ", ".join(items)
     s.flush()
     r.changed = at
     r.version += 1
@@ -314,7 +324,14 @@ class Booking(BaseModel):
 def booking(data: Booking):
     with Session(db.engine) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11282)"))
-        if s.get(Event, data.event_id):
+        previous = s.get(Event, data.event_id)
+        if previous:
+            if (previous.room, previous.type, previous.occurred_at) != (
+                data.room,
+                data.type,
+                data.occurred_at,
+            ):
+                conflict("Event ID already used.")
             return {"status": "duplicate"}
         r = lock(s, data.room)
         s.add(Event(**data.model_dump()))

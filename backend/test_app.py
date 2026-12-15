@@ -81,6 +81,70 @@ def test_priority_moves_later_room_ahead_of_lower_numbers(client):
     ]
 
 
+def test_shift_handover_only_lists_unfinished_items(client, monkeypatch):
+    data = {**request(), "message": "2 towels and a pillow"}
+    monkeypatch.setattr(
+        ai,
+        "extract",
+        lambda _: {"tasks": ["2 towels", "a pillow"], "notes": [], "review": False},
+    )
+    assert client.post("/api/requests", json=data).json()["status"] == "done"
+    first, second = room(client)["tasks"]
+    assert client.post(f"/api/tasks/{first['id']}/complete").is_success
+    assert client.patch(
+        f"/api/tasks/{second['id']}/assignee", json={"cleaner": 2}
+    ).is_success
+    assert client.post("/api/rooms/101/checkout").is_success
+    clean = room(client)["tasks"][0]
+    assert client.post(f"/api/tasks/{clean['id']}/complete").is_success
+    assert client.post("/api/rooms/101/demo-checkin").is_success
+    q = next(
+        q for q in client.get("/api/board").json()["reviews"] if q["id"] == data["id"]
+    )
+    assert not q["current"] and q["message"] == data["message"]
+    assert (
+        "a pillow" in q["reason"]
+        and "Noah Davis" in q["reason"]
+        and "towels" not in q["reason"]
+    )
+    assert not room(client)["messages"] and not room(client)["tasks"]
+    assert (
+        client.post(
+            f"/api/requests/{q['id']}/resolve", json={"tasks": ["a pillow"]}
+        ).status_code
+        == 409
+    )
+    assert client.post(
+        f"/api/requests/{q['id']}/resolve", json={"reason": "Guest departed."}
+    ).is_success
+
+
+def test_stale_assignment_cannot_mark_ready(client):
+    r = room(client, 103)
+    base = f"/api/tasks/{r['tasks'][0]['id']}"
+    assert client.patch(base + "/assignee", json={"cleaner": 2}).is_success
+    assert (
+        client.post(base + "/complete", params={"version": r["version"]}).status_code
+        == 409
+    )
+    assert room(client, 103)["status"] == "dirty"
+
+
+def test_conflicting_id_is_not_a_retry(client):
+    event = {
+        "event_id": "e1",
+        "type": "checkout",
+        "room": "101",
+        "occurred_at": "2027-01-10T10:00:00Z",
+    }
+    assert client.post("/api/booking-events", json=event).is_success
+    assert (
+        client.post("/api/booking-events", json={**event, "room": "104"}).status_code
+        == 409
+    )
+    assert room(client, 104)["status"] == "occupied"
+
+
 def request():
     return {
         "room": 101,

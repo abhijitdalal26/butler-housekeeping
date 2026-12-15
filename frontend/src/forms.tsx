@@ -216,7 +216,14 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
             onClick={() => open({ type: "review", id: q.id })}
           >
             <strong>Room {q.room}</strong>
-            <span>{q.message}</span>
+            <span>
+              {q.message}
+              <br />
+              <small>
+                {q.received}
+                {q.previous && " · Previous stay"}
+              </small>
+            </span>
             <ChevronRight />
           </button>
         ))}
@@ -230,6 +237,10 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
     return (
       <>
         {title("Review · Room " + q.room)}
+        <small>
+          {q.received}
+          {q.previous && " · Previous stay"}
+        </small>
         <blockquote>{q.message}</blockquote>
         <p>{q.reason}</p>
         <form
@@ -293,10 +304,38 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   const pending = b.reviews.filter((q) => q.room === n && q.current);
   const selected =
     p.type === "assign" ? r.tasks.find((t) => t.id === p.task) : undefined;
+  if (p.type !== "detail" && p.version !== r.version)
+    return (
+      <>
+        {title("Room " + n + " has changed")}
+        <p>Check the latest tasks before continuing.</p>
+        <button
+          className="primary"
+          onClick={() => open({ type: "detail", room: n })}
+        >
+          View updated room
+        </button>
+      </>
+    );
   if (p.type === "checkout")
     return (
       <>
         {title("Check out room " + n + "?")}
+        {!!r.tasks.length && (
+          <>
+            <strong>Still open</strong>
+            <ul>
+              {r.tasks.map((t) => (
+                <li key={t.id}>
+                  {t.description} ·{" "}
+                  {b.cleaners.find((c) => c.id === t.cleaner)?.name ??
+                    "Unassigned"}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!!pending.length && <p>Awaiting review · {pending.length}</p>}
         <p>
           The room will move to Dirty with a new cleaning task. Unfinished guest
           tasks will go to review.
@@ -337,6 +376,14 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
             <i className={"avatar a" + c.id}>{initials(c.name)}</i>
             {c.name}
             <div className="space" />
+            <small>
+              {
+                b.rooms
+                  .flatMap((room) => room.tasks)
+                  .filter((t) => t.cleaner === c.id).length
+              }{" "}
+              open
+            </small>
             {r.tasks.find((v) => v.id === p.task)?.cleaner === c.id ? (
               <Check />
             ) : (

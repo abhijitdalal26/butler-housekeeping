@@ -129,7 +129,16 @@ function App() {
   const searching = !!search.trim();
   const rooms =
     board?.rooms.filter((r) =>
-      ("room " + r.number + " " + r.category)
+      [
+        "room " + r.number,
+        r.category,
+        ...r.tasks.map(
+          (t) =>
+            board.cleaners.find((c) => c.id === t.cleaner)?.name ??
+            "Unassigned",
+        ),
+      ]
+        .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
     ) ?? [];
@@ -177,8 +186,8 @@ function App() {
           <label className="search">
             <Search />
             <input
-              aria-label="Search rooms"
-              placeholder="Search rooms"
+              aria-label="Search rooms by number, type or cleaner"
+              placeholder="Room or cleaner"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -229,7 +238,7 @@ function App() {
           >
             <Inbox />
             <strong>
-              {review.length} guest request
+              {review.length} item
               {review.length === 1 ? " needs" : "s need"} review
             </strong>
             {review.length === 1 && (

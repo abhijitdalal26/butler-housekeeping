@@ -21,6 +21,8 @@ export type Room = {
   }[];
 };
 export type Review = {
+  received: string;
+  previous: boolean;
   id: string;
   room: number;
   message: string;
