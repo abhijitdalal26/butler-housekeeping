@@ -123,15 +123,6 @@
   }
 }
 @media (max-width: 480px) {
-  .bar:has(.ask-ai) .live {
-    font-size: 0;
-    gap: 0;
-    padding: 0;
-    background: transparent;
-  }
-  .bar:has(.ask-ai) .offline i {
-    background: #ab4d24;
-  }
   .ask-ai {
     padding: 0 10px;
     gap: 4px;

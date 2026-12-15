@@ -24,7 +24,6 @@ button,
 .logo,
 .property,
 .date,
-.live,
 .search,
 .arrival,
 .readyline,
@@ -146,27 +145,6 @@ header {
 .property {
   border-left: 1px solid #dadbd5;
   padding: 3px 0 3px 22px;
-}
-.live {
-  font-size: 13px;
-  color: #236448;
-  font-weight: 600;
-  background: #ebf5ee;
-  padding: 6px 11px;
-  border-radius: 30px;
-}
-.live i {
-  background: #309568;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.offline {
-  color: #933;
-  background: #fee;
-}
-.offline i {
-  background: currentColor;
 }
 .title {
   gap: 12px;
@@ -876,10 +854,6 @@ blockquote {
   .logo span {
     width: 31px;
     height: 31px;
-  }
-  .live {
-    font-size: 11px;
-    padding: 5px 9px;
   }
   .title {
     display: grid;

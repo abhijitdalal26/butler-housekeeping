@@ -218,10 +218,6 @@ function App() {
             </>
           )}
           <Back />
-          <span className={"live " + (stale ? "offline" : "")}>
-            <i />
-            {stale ? "Offline" : board ? "Live" : "Connecting"}
-          </span>
         </div>
       </header>
       <main className="wrap">
