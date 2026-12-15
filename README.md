@@ -36,20 +36,24 @@ AI_MODEL=openai/gpt-oss-20b
 
 A missing key, ambiguous output, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
 
-## Walkthrough
+## [Explore the manager dashboard](https://butler-housekeeping-lake.vercel.app/)
 
-1. Open the review banner and inspect the ambiguous request from room 110.
-2. Select Guest request and choose the Task + note example for 101. Without a key, review the message and enter one task and one note. With a key, check both extracted items against the original. Two items and Unclear exercise separate deliveries and staff review.
-3. Complete the towel delivery in room details. The guest stays checked in. Check out, assign a cleaner, mark cleaned and refresh. Open the ready room to check in another fictional guest.
-4. Use POST /api/booking-events in /docs with one event at a time from the [brief](https://heybutler.io/join/intern-exercise). The tests use a fresh schema for the sample sequence.
+The manager can operate the whole board or preview any workspace. Direct staff links open only the relevant tools. FastAPI checks a workspace token on each staff action. Anyone can select a demo identity via GET /api/demo/{role}, including manager. Real hotel use would require authenticated staff sessions and verified guest identity.
+
+1. Open Guest on the manager dashboard. Choose an occupied room, add Extra towels and Skip cleaning today, then send. For the guest-only view use Copy link. The stay token travels in the URL fragment and goes to the API in X-Stay. It expires at checkout.
+2. In /supervisor, open the task and assign a cleaner. Use the review banner to resolve ambiguous or failed requests. The manager's Guest request button also has an Unclear example.
+3. In /cleaner, choose that profile, read the instruction and deliver the towels. Completing a delivery leaves the room occupied.
+4. In /reception, check the guest out. Assign the new turnover in /supervisor. The assigned cleaner marks it cleaned. Reception can now check in the next guest and copy a new link.
+
+For the [sample booking events](https://heybutler.io/join/intern-exercise), use the isolated tests or send one event per POST /api/booking-events with X-Workspace set to the token from GET /api/demo/manager. Staff actions use the same header. GET /api/demo/cleaner lists profiles and GET /api/demo/cleaner?cleaner=1 selects the first.
 
 ## Tests and deployment
 
 Run `.venv/Scripts/python -m pytest backend -q` with permission to create temporary schemas on a development database. Provider calls are simulated. Test a real message after setting credentials.
 
-To deploy, build the root Dockerfile on a Docker host such as Render. Supply DATABASE_URL for persistent PostgreSQL, the AI settings above and HOTEL_TIMEZONE. Use /api/board for health checks. The image reads PORT and serves the frontend and API together. Check the public URL without signing in and keep it live for at least two weeks.
+To deploy, build the root Dockerfile on a Docker host such as Render. Supply DATABASE_URL for persistent PostgreSQL, the AI settings above and HOTEL_TIMEZONE. Use /api/demo/cleaner for a read-only health check. The image reads PORT and serves the frontend and API together. Check the public URL without signing in and keep it live for at least two weeks.
 
-For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create tables. The daily production schedule reads /api/board at 01:00 UTC to initialize arrival priorities for the new hotel day. It does not submit guest requests or consume model calls. Browser traffic can also initialize the day. Keep the production domain, database and AI credentials active throughout the review period.
+For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create tables. The first staff board read initializes arrival priorities for the new hotel day. Keep the production domain, database and AI credentials active throughout the review period.
 
 ## Decisions and trade-offs
 
@@ -58,5 +62,5 @@ For Vercel, deploy from the repository root with the same server-side environmen
 - The first board read each hotel day simulates incoming bookings for up to two dirty rooms and one ready room. It leaves existing assignments, tasks and stays untouched. Check-in consumes that arrival. The demo never auto-resets.
 - Common supply lists can be split into separate tasks. English checks flag conflicting alternatives, room references and negative instructions treated as tasks for review. These conservative checks can route legitimate messages to staff, particularly in other languages.
 - Inference runs outside transactions. The model returns quotes, not database commands. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
-- Booking events use IDs and occurrence time instead of rebuilding a full booking ledger. The sample assumes a single reservation stream per room. Future work includes booking identifiers, migrations, authorization and live PMS integration.
-- Codex assisted with design, implementation, tests and browser checks. The AI integration in the app is separately configurable.
+- Booking events use IDs and occurrence time instead of rebuilding a full booking ledger. The sample assumes a single reservation stream per room. Future work includes booking identifiers, migrations, staff authentication and live PMS integration.
+- Codex assisted with design, implementation, tests and browser checks. The role illustrations were AI-generated. The AI integration in the app is separately configurable.
