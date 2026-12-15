@@ -251,10 +251,72 @@ export function Tasks({
   );
 }
 
+type GuestRecord = {
+  id: string;
+  message: string;
+  status: string;
+  time: string;
+  question: string | null;
+  reply: string | null;
+  canReply: boolean;
+};
+
+function Clarify({
+  item,
+  onUpdate,
+}: {
+  item: GuestRecord;
+  onUpdate: () => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="guestbody clarification"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          await api("guest/" + item.id + "/reply", { message: text });
+          await onUpdate();
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "Please try again.");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <small>Your message · {item.time}</small>
+      <p>{item.message}</p>
+      <label>
+        {item.question}
+        <textarea
+          aria-label="Your reply"
+          rows={3}
+          required
+          maxLength={800}
+          placeholder="For example, two fresh towels"
+          disabled={busy}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <small>If it’s still unclear, our team will review both messages.</small>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy || !text.trim()}>
+        <Send />
+        {busy ? "Sending…" : "Send reply"}
+      </button>
+    </form>
+  );
+}
+
 export function Guest() {
   const [room, setRoom] = useState<
     Pick<Room, "number" | "category"> & {
-      history: { message: string; status: string; time: string }[];
+      history: GuestRecord[];
     }
   >();
   const [offline, setOffline] = useState(false);
@@ -283,6 +345,7 @@ export function Guest() {
   const [busy, setBusy] = useState(false);
   const [message, edit] = useState("");
   const [receipt, confirm] = useState("");
+  const [another, setAnother] = useState(false);
   const id = useRef("");
   function change(text: string) {
     edit(text);
@@ -311,13 +374,16 @@ export function Guest() {
     try {
       id.current ||= crypto.randomUUID();
       const result = await api("guest", { id: id.current, message });
-      refresh();
+      setAnother(false);
+      await refresh();
       confirm(
-        result.escalated
-          ? "Your request is with the manager for review."
-          : result.status === "done"
-            ? "Housekeeping has received your request."
-            : "Our team will review your message.",
+        result.status === "waiting"
+          ? "One more detail, please."
+          : result.escalated
+            ? "Your request is with the manager for review."
+            : result.status === "done"
+              ? "Housekeeping has received your request."
+              : "Our team will review your message.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -325,6 +391,7 @@ export function Guest() {
       setBusy(false);
     }
   }
+  const pending = room?.history.filter((item) => item.canReply) ?? [];
   return (
     <>
       <Header />
@@ -345,11 +412,38 @@ export function Guest() {
                 <span>
                   Room {room.number} · {room.category}
                 </span>
-                <h1>{receipt ? "Request sent" : "How can we help?"}</h1>
+                <h1>
+                  {pending.length
+                    ? "One quick question"
+                    : receipt
+                      ? "Request sent"
+                      : "How can we help?"}
+                </h1>
               </div>
               <span className="art art3" />
             </div>
-            {receipt ? (
+            {pending.map((item) => (
+              <Clarify
+                key={item.id}
+                item={item}
+                onUpdate={async () => {
+                  confirm("Reply sent. Check the status below.");
+                  await refresh();
+                }}
+              />
+            ))}
+            {pending.length && !another ? (
+              <button
+                className="action"
+                onClick={() => {
+                  change("");
+                  confirm("");
+                  setAnother(true);
+                }}
+              >
+                Start a separate request
+              </button>
+            ) : receipt ? (
               <div className="guestbody" role="status">
                 <CircleCheck />
                 <p>{receipt}</p>
@@ -433,13 +527,17 @@ export function Guest() {
               {!room.history.length && (
                 <p>Requests sent from this link will appear here.</p>
               )}
-              {room.history.map((item, i) => (
-                <article key={i}>
-                  <small>{item.time}</small>
-                  <p>{item.message}</p>
-                  <strong>{item.status}</strong>
-                </article>
-              ))}
+              {room.history
+                .filter((item) => !item.canReply)
+                .map((item) => (
+                  <article key={item.id}>
+                    <small>{item.time}</small>
+                    <p>{item.message}</p>
+                    {item.question && <small>Butler · {item.question}</small>}
+                    {item.reply && <p>You · {item.reply}</p>}
+                    <strong>{item.status}</strong>
+                  </article>
+                ))}
             </div>
           </>
         )}

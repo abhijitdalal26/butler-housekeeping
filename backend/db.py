@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from sqlalchemy import DateTime, ForeignKey, Index, create_engine, func, select, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 load_dotenv()
 zone = ZoneInfo(os.getenv("HOTEL_TIMEZONE", "Asia/Kolkata"))
@@ -70,11 +70,22 @@ class Cleaner(Base):
     name: Mapped[str]
 
 
+class Clarification(Base):
+    """One follow-up per guest message."""
+
+    __tablename__ = "clarifications"
+    source: Mapped[str] = mapped_column(ForeignKey("requests.id"), primary_key=True)
+    question: Mapped[str]
+    reply: Mapped[str | None]
+    replied: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Request(Base):
     __tablename__ = "requests"
     id: Mapped[str] = mapped_column(primary_key=True)
     room: Mapped[int] = mapped_column(ForeignKey("rooms.number"))
     stay: Mapped[str | None]
+    clarification: Mapped[Clarification | None] = relationship(lazy="selectin")
     message: Mapped[str]
     status: Mapped[str]
     reason: Mapped[str] = mapped_column(default="")

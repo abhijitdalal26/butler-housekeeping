@@ -729,13 +729,15 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                 {v.received} ·{" "}
                 {v.status === "review"
                   ? "Needs review"
-                  : v.status === "processing"
-                    ? "Processing"
-                    : v.decision === "Awaiting manager decision"
-                      ? "With manager"
-                      : v.resolution
-                        ? "Closed"
-                        : "Processed"}
+                  : v.status === "waiting"
+                    ? "Awaiting guest"
+                    : v.status === "processing"
+                      ? "Processing"
+                      : v.decision === "Awaiting manager decision"
+                        ? "With manager"
+                        : v.resolution
+                          ? "Closed"
+                          : "Processed"}
               </small>
               {v.text}
               {v.resolution && <small>{v.resolution}</small>}

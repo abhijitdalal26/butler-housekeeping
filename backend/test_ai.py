@@ -124,3 +124,23 @@ def test_reference_rules_and_clear_timed_job(monkeypatch):
         ai, "extract", lambda _: dict(tasks=[message], notes=[], review=False)
     )
     assert ai.interpret(message)[0].tasks == [message]
+
+
+def test_clarify_single_hour():
+    assert ai.clarified_message("Towels at 5", "5 PM") == "Towels at 5 PM"
+    assert ai.clarified_message("Towels at 5", "am") == "Towels at 5 AM"
+    assert ai.clarified_message("Towels at 5", "6 PM") == "6 PM"
+    assert ai.clarified_message("Towels at 5 or at 6", "PM") == "PM"
+
+
+def test_question_selection(monkeypatch):
+    monkeypatch.setattr(
+        ai,
+        "extract",
+        lambda _: {"tasks": [], "notes": [], "review": True, "clarification": "choice"},
+    )
+    assert ai.interpret("Towels or pillows", ask_guest=True) == (
+        None,
+        ai.QUESTIONS["choice"],
+    )
+    assert ai.interpret("Towels or pillows")[1] not in ai.QUESTIONS.values()

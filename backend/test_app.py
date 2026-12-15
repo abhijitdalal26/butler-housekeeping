@@ -751,3 +751,114 @@ def test_request_reports(client, monkeypatch):
     result = ask(unresolved=True)
     assert "Room 105" not in result and "Room 110" in result and "Room 104" in result
     assert "Towels" in ask(topic="frequent")
+
+
+@pytest.mark.parametrize(
+    "answer,expected",
+    [
+        ("Two extra towels", "done"),
+        ("Same as yesterday", "review"),
+        ("Late checkout", "done"),
+        ("I'm not sure", "review"),
+    ],
+)
+def test_guest_clarifies_once(client, monkeypatch, answer, expected):
+    def extract(message):
+        clear = message == "Two extra towels"
+        return {
+            "review": not clear,
+            "tasks": [message] if clear else [],
+            "notes": [],
+            "clarification": "none" if clear else "service",
+        }
+
+    monkeypatch.setattr(ai, "extract", extract)
+
+    def guest(n):
+        return {"X-Stay": room(client, n)["guestLink"].split("#")[1], "X-Workspace": ""}
+
+    headers = guest(101)
+    source = str(uuid4())
+    data = {"message": "Can I have the usual?", "id": source}
+    url = f"/api/guest/{source}/reply"
+    for _ in range(2):
+        assert (
+            client.post("/api/guest", headers=headers, json=data).json()["status"]
+            == "waiting"
+        )
+
+    def history():
+        return client.get("/api/guest", headers=headers).json()["history"]
+
+    (item,) = history()
+    assert item["canReply"] and item["question"] == ai.QUESTIONS["service"]
+    assert not room(client)["tasks"]
+    assert not any(
+        r["id"] == source for r in client.get("/api/board").json()["reviews"]
+    )
+
+    def record():
+        return client.get("/api/manager/requests?room=101").json()["requests"][0]
+
+    assert record()["states"] == ["Awaiting guest"]
+    assert (
+        client.post(url, headers=guest(104), json={"message": answer}).status_code
+        == 404
+    )
+    assert client.post(url, headers=headers, json={"message": " "}).status_code == 422
+    for _ in range(2):
+        assert (
+            client.post(url, headers=headers, json={"message": answer}).json()["status"]
+            == expected
+        )
+    assert (
+        client.post(url, headers=headers, json={"message": "Other"}).status_code == 409
+    )
+    (item,) = history()
+    assert (
+        not item["canReply"]
+        and item["reply"] == answer
+        and item["message"] == data["message"]
+    )
+    assert record()["reply"] == answer
+    if expected == "review":
+        reviews = client.get(
+            "/api/board", headers=identity(client, "supervisor")
+        ).json()["reviews"]
+        (review,) = [r for r in reviews if r["id"] == source]
+        assert answer in review["message"] and data["message"] in review["message"]
+        assert not room(client)["tasks"]
+    elif answer == "Late checkout":
+        assert item["status"] == "With manager" and record()["states"] == [
+            "Awaiting approval"
+        ]
+    else:
+        (task,) = room(client)["tasks"]
+        assert task["description"] == answer and task["cleaner"]
+        assert item["status"] == "Assigned"
+
+
+def test_unanswered_guest_checkout(client, monkeypatch):
+    monkeypatch.setattr(
+        ai,
+        "extract",
+        lambda _: {"review": True, "tasks": [], "notes": [], "clarification": "time"},
+    )
+    headers = {"X-Stay": room(client)["guestLink"].split("#")[1]}
+    data = {"id": str(uuid4()), "message": "Towels at 5"}
+    assert (
+        client.post("/api/guest", headers=headers, json=data).json()["status"]
+        == "waiting"
+    )
+    assert client.post("/api/rooms/101/checkout").is_success
+    assert (
+        client.post(
+            f"/api/guest/{data['id']}/reply",
+            headers=headers,
+            json={"message": "Towels at 5 PM"},
+        ).status_code
+        == 410
+    )
+    (row,) = client.get("/api/manager/requests?room=101").json()["requests"]
+    assert row["states"] == ["Needs review"] and not row["current"]
+    assert row["question"] == ai.QUESTIONS["time"]

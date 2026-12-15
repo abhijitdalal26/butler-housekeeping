@@ -189,7 +189,7 @@ def request_answer(q: Report, records: list) -> str:
             name
             for r in records
             for name, pattern in TOPICS.items()
-            if re.search(pattern, r["message"], re.IGNORECASE)
+            if re.search(pattern, r["reply"] or r["message"], re.IGNORECASE)
         )
         lines.append(
             "Common topics by keyword (once per message, topics can overlap)"
@@ -203,6 +203,8 @@ def request_answer(q: Report, records: list) -> str:
             lines.append(
                 f"{r['received']} · Room {r['room']} · {stay} · {r['source']} · {', '.join(r['states'])}\n“{r['message']}”"
             )
+            if r["reply"]:
+                lines.append(f"Guest reply · {r['reply']}")
         if len(records) > 10:
             lines.append(
                 "Showing the latest 10. Open Guest request history for the full list."

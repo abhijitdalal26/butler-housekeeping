@@ -8,6 +8,8 @@ type Records = {
     room: number;
     current: boolean;
     message: string;
+    question: string | null;
+    reply: string | null;
     received: string;
     source: string;
     states: string[];
@@ -91,6 +93,7 @@ function RequestList({ board }: { board: Board }) {
               "Unresolved",
               "Needs review",
               "Awaiting approval",
+              "Awaiting guest",
               "Processing",
               "Pending work",
               "In progress",
@@ -147,6 +150,8 @@ function RequestList({ board }: { board: Board }) {
                 {r.current ? "Current stay" : "Past stay"}
               </span>
               <div style={{ whiteSpace: "pre-wrap" }}>{r.message}</div>
+              {r.question && <span>Butler · {r.question}</span>}
+              {r.reply && <div>Guest · {r.reply}</div>}
               {r.outcome && <span>{r.outcome}</span>}
             </article>
           ))}

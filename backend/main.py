@@ -114,6 +114,8 @@ def guest(x_stay: Annotated[UUID, Header()]):
                 states.append("Manager reviewed" if case.decision else "With manager")
             if req.status == "review" or expired(req):
                 states.append("Under review")
+            if req.status == "waiting":
+                states.append("Awaiting your reply")
             if not states:
                 states.append(
                     "Received"
@@ -125,6 +127,12 @@ def guest(x_stay: Annotated[UUID, Header()]):
             history.append(
                 {
                     "message": req.message,
+                    "id": req.id,
+                    "question": req.clarification.question
+                    if req.clarification
+                    else None,
+                    "reply": req.clarification.reply if req.clarification else None,
+                    "canReply": req.status == "waiting",
                     "status": " · ".join(states),
                     "time": req.created.astimezone(db.zone).strftime("%d %b · %H:%M"),
                 }
@@ -146,7 +154,19 @@ def lock(s, n, version=None):
 
 
 def expired(req):
-    return req.status == "processing" and req.created < now() - timedelta(minutes=1)
+    started = req.clarification.replied if req.clarification else req.created
+    return (
+        req.status == "processing"
+        and started is not None
+        and started < now() - timedelta(minutes=1)
+    )
+
+
+def conversation(req):
+    if not req.clarification:
+        return req.message
+    turn = req.clarification
+    return f"{req.message}\nButler: {turn.question}\nGuest: {turn.reply or 'Awaiting reply'}"
 
 
 @app.get("/api/board")
@@ -240,7 +260,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                         {
                             "id": req.id,
                             "room": req.room,
-                            "message": req.message,
+                            "message": conversation(req),
                             "reason": case.reason,
                             "assigned": dispatched.get(req.id, []),
                             "previous": bool(req.stay and req.stay != stay),
@@ -271,7 +291,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                     {
                         "id": req.id,
                         "room": req.room,
-                        "message": req.message,
+                        "message": conversation(req),
                         "reason": req.reason or "Processing interrupted.",
                         "current": current,
                         "decision": decision,
@@ -286,7 +306,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 rooms[req.room]["messages"].append(
                     {
                         "id": req.id,
-                        "text": req.message,
+                        "text": conversation(req),
                         "received": req.created.astimezone(db.zone).strftime(
                             "%d %b · %H:%M"
                         ),
@@ -335,6 +355,14 @@ def transition(s, r, kind, at):
     info = s.get(db.StayInfo, r.stay) if r.stay else None
     if info:
         s.delete(info)
+    if r.stay:
+        for req in s.scalars(
+            select(Request)
+            .where(Request.stay == r.stay, Request.status == "waiting")
+            .with_for_update()
+        ):
+            req.status = "review"
+            req.reason = "Stay ended before the guest replied."
     unfinished = {}
     for task in s.scalars(
         select(Task).where(Task.room == r.number, Task.closed == None)
@@ -528,9 +556,12 @@ def save(s, req, r, result):
     r.version += 1
 
 
-class GuestMessage(BaseModel, extra="forbid"):
-    id: UUID
+class GuestReply(BaseModel, extra="forbid"):
     message: Line
+
+
+class GuestMessage(GuestReply):
+    id: UUID
 
 
 @app.post("/api/guest")
@@ -543,6 +574,23 @@ def guest_request(data: GuestMessage, x_stay: Annotated[UUID, Header()]):
 @app.post("/api/requests", dependencies=[allow("reception")])
 def staff_request(data: Submission):
     return submit(data)
+
+
+def reserve_submission(s, id):
+    def count(start):
+        return s.scalar(
+            select(func.count())
+            .select_from(db.SubmissionLog)
+            .where(db.SubmissionLog.created >= start)
+        )
+
+    if count(now() - timedelta(minutes=1)) >= 20:
+        raise HTTPException(429, "Too many messages. Please retry in a minute.")
+    capped = count(now().replace(hour=0, minute=0, second=0, microsecond=0)) >= int(
+        os.getenv("AI_DAILY_LIMIT", "100")
+    )
+    s.add(db.SubmissionLog(id=id))
+    return capped
 
 
 def submit(data: Submission, stay: str | None = None):
@@ -564,19 +612,7 @@ def submit(data: Submission, stay: str | None = None):
         if r.status != "occupied":
             conflict("Choose an occupied room.")
 
-        def count(start):
-            return s.scalar(
-                select(func.count())
-                .select_from(db.SubmissionLog)
-                .where(db.SubmissionLog.created >= start)
-            )
-
-        if count(now() - timedelta(minutes=1)) >= 20:
-            raise HTTPException(429, "Too many messages. Please retry in a minute.")
-        capped = count(now().replace(hour=0, minute=0, second=0, microsecond=0)) >= int(
-            os.getenv("AI_DAILY_LIMIT", "100")
-        )
-        s.add(db.SubmissionLog(id=id))
+        capped = reserve_submission(s, id)
         s.add(
             Request(
                 id=id,
@@ -589,15 +625,60 @@ def submit(data: Submission, stay: str | None = None):
         if stay:
             s.flush()
             s.add(db.GuestReceipt(source=id))
+    return process_message(id, data.room, data.message, capped, ask_guest=bool(stay))
+
+
+@app.post("/api/guest/{source}/reply")
+def reply(source: UUID, data: GuestReply, x_stay: Annotated[UUID, Header()]):
+    id = str(source)
+    with Session(db.engine) as s, s.begin():
+        s.execute(text("select pg_advisory_xact_lock(11281)"))
+        room = guest_room(s, x_stay)
+        number = room.number
+        req = s.scalar(
+            select(Request)
+            .join(db.GuestReceipt)
+            .where(Request.id == id, Request.stay == str(x_stay))
+            .with_for_update()
+        )
+        if not req or not req.clarification:
+            raise HTTPException(404, "Question not found for this stay.")
+        turn = req.clarification
+        if turn.reply is not None:
+            if turn.reply != data.message:
+                conflict("Already answered. Refresh your requests.")
+            return {"status": req.status, "escalated": bool(s.get(db.Escalation, id))}
+        if req.status != "waiting":
+            conflict("This question is closed.")
+        capped = reserve_submission(s, "reply:" + id)
+        message = ai.clarified_message(req.message, data.message)
+        turn.reply = data.message
+        turn.replied = now()
+        req.status = "processing"
+    return process_message(id, number, message, capped, ask_guest=False)
+
+
+def process_message(id, number, message, capped, *, ask_guest):
     # Never hold a database connection during network inference.
-    routine, followup, approval = ai.route(data.message)
+    routine, followup, approval = ai.route(message)
+    if (
+        ask_guest
+        and not approval
+        and ai.UNCLEAR_REFERENCE.search(message)
+        and not ai.COMPLAINT.search(message)
+    ):
+        routine, followup = message, ""
     result, reason = None, ""
     if routine:
         result, reason = (
-            (None, "Daily AI limit reached.") if capped else ai.interpret(routine)
+            (None, "Daily AI limit reached.")
+            if capped
+            else ai.interpret(
+                routine, ask_guest=ask_guest and not approval and not followup
+            )
         )
     with Session(db.engine) as s, s.begin():
-        r = lock(s, data.room)
+        r = lock(s, number)
         req = s.get(Request, id, with_for_update=True)
         if req.status == "processing":
             if approval:
@@ -605,6 +686,10 @@ def submit(data: Submission, stay: str | None = None):
             if req.stay != r.stay:
                 req.status = "review"
                 req.reason = "Stay ended while processing."
+            elif ask_guest and reason in ai.QUESTIONS.values():
+                req.status = "waiting"
+                req.clarification = db.Clarification(question=reason)
+                r.version += 1
             else:
                 if result:
                     save(s, req, r, result)
@@ -752,6 +837,8 @@ def request_records(room: int | None = None, day: date | None = None):
             states = []
             if req.status == "review" or expired(req):
                 states.append("Needs review")
+            elif req.status == "waiting":
+                states.append("Awaiting guest")
             elif req.status == "processing":
                 states.append("Processing")
             if case and not case.decision:
@@ -763,6 +850,8 @@ def request_records(room: int | None = None, day: date | None = None):
                 "room": req.room,
                 "current": stay == req.stay,
                 "message": req.message,
+                "question": req.clarification.question if req.clarification else None,
+                "reply": req.clarification.reply if req.clarification else None,
                 "received": req.created.astimezone(db.zone).strftime("%Y-%m-%d %H:%M"),
                 "source": "Guest link" if guest else "Staff" if logged else "Demo",
                 "states": states or ["Resolved"],

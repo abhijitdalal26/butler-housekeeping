@@ -25,7 +25,7 @@ export type Room = {
     id: string;
     text: string;
     received: string;
-    status: "done" | "review" | "processing";
+    status: "done" | "review" | "processing" | "waiting";
     resolution: string;
     decision: string;
   }[];
@@ -124,7 +124,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (path === "guest") headers["X-Stay"] = stay;
+  if (path === "guest" || path.startsWith("guest/")) headers["X-Stay"] = stay;
   else if (!path.startsWith("demo/")) {
     const cleaner = role === "cleaner" ? "?cleaner=" + cleanerId : "";
     workspace ??= api("demo/" + role + cleaner)

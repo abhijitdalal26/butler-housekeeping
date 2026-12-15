@@ -511,3 +511,16 @@ a {
 .shift .job-history {
   max-height: none;
 }
+
+.clarification {
+  overflow-wrap: anywhere;
+  border-left: 4px solid var(--ink);
+}
+.clarification p {
+  margin: 4px 0 16px;
+}
+.clarification small {
+  display: block;
+  color: #496158;
+  margin: 8px 0;
+}

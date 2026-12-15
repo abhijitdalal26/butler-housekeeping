@@ -53,7 +53,7 @@ AI_BASE_URL=https://api.groq.com/openai/v1
 AI_MODEL=openai/gpt-oss-20b
 ```
 
-A missing key, ambiguous output, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
+A missing key, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
 
 ## API access and booking updates
 
@@ -114,7 +114,7 @@ Each view has its own tab title. Choose a profile to open a readable path such a
 
 On the manager board, expand **Guest request history** below the rooms. Filter by room, date received in hotel time, status and source. **Guest link** shows direct submissions, **Staff** shows messages entered on behalf of guests and **Demo** shows sample records. Clear filters to see all stays. Each entry shows the original message and whether that stay has ended. A room link identifies a stay, not an individual guest.
 
-**Unresolved** includes processing, review, pending approval and unfinished tasks. A message can have multiple statuses. **Resolved** means no action is pending, which can include a recorded instruction or a declined request. Use completed job history to confirm deliveries.
+**Unresolved** includes processing, awaiting guest, review, pending approval and unfinished tasks. A message can have multiple statuses. **Resolved** means no action is pending, which can include a recorded instruction or a declined request. Use completed job history to confirm deliveries.
 
 Try asking “What did the guest in room 104 originally request?”, “Show me all guest requests received today”, “Which guest requests are still unresolved?” or “What are guests requesting most frequently?” Chat counts all matching sources and shows the latest ten messages. Frequency reports count seven common English keyword groups once per message per group. These are approximate topic counts. Python reads the same records as the [history panel](frontend/src/RequestHistory.tsx) via the shared query behind `GET /api/manager/requests`. The chat classifier receives only the manager’s questions.
 
@@ -139,7 +139,7 @@ Choose **Views → Guest** and select an occupied room. To try the AI directly o
 
 ### Why the board comes first
 
-Staff can inspect rooms, assign a cleaner, mark cleaning complete and check out guests without switching views. Guest access needs only a stay link. The demo omits contact management and outbound messaging. The server sends references like “the usual” to staff review. It also rejects vague hours and split deliveries whose timing could be lost. Staff can read the original text and resolve the request manually.
+Staff can inspect rooms, assign a cleaner, mark cleaning complete and check out guests without switching views. Guest access needs only a stay link. The demo omits contact management and outbound messaging. Staff-entered references like “the usual” go directly to review. Guests using a stay link get one chance to clarify. It also rejects vague hours and split deliveries whose timing could be lost. Staff can read the original text and resolve the request manually.
 
 ### How automatic assignment works
 
@@ -160,6 +160,16 @@ Try this message from a guest link.
 | Fresh towels | Cleaner | The server separates the clear supply request, validates the model’s result and assigns the delivery. |
 | Missed cleaning | Supervisor | The complaint enters review for follow-up. The supervisor can see work already dispatched. |
 | Refund | Manager | The manager records an approval or decline with a required note. The delivery can proceed while the decision is pending. |
+
+### Guest clarification
+
+Try “Could I have the same as yesterday?” from an active guest link. The AI selects a question about the service, timing or choice. Python checks common ambiguous phrases and uses predefined wording. **Awaiting guest** stays out of the supervisor queue. Reloading the link restores the question.
+
+- Reply **Two fresh towels** to create one delivery on the original request. Give the full request in the reply. For a single vague hour such as “Towels at 5”, replying “5 PM” can supply the missing time.
+- Reply **Same as before** to send the original, question and reply to **Needs review**. No second clarification is sent.
+- Complaints, approvals and provider failures keep their staff routes. An unanswered question goes to review on checkout. The old guest link expires.
+
+The stay-scoped endpoint POST /api/guest/{source}/reply accepts one answer per request. Matching retries are safe. The guest page displays the exchange, and manager history preserves the original wording. Chat frequency counts use the clarified reply when available.
 
 To try **manual escalation**, choose **Log Guest Request → Unclear** on the manager board and send the example. In Supervisor, open the review banner, choose **Escalate to manager**, explain why and select **Send to manager**. Return to Manager, open the decision banner, enter a note and choose **Approve** or **Decline**. The decision is an internal record. It does not issue a refund, change a reservation or contact the guest.
 
