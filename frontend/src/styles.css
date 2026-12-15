@@ -1009,3 +1009,36 @@ blockquote {
     transition: none !important;
   }
 }
+
+.task-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+.task-badges > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #eef2f7;
+  color: #395577;
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.task-badges > .ai {
+  color: #196349;
+  background: #e6f5ec;
+}
+.task-badges > .changed {
+  color: #824c17;
+  background: #fff1da;
+}
+.task-badges > span svg {
+  width: 13px;
+  height: 13px;
+  color: inherit;
+}

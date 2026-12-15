@@ -118,6 +118,15 @@ On the manager board, expand **Guest request history** below the rooms. Filter b
 
 Try asking “What did the guest in room 104 originally request?”, “Show me all guest requests received today”, “Which guest requests are still unresolved?” or “What are guests requesting most frequently?” Chat counts all matching sources and shows the latest ten messages. Frequency reports count seven common English keyword groups once per message per group. These are approximate topic counts. Python reads the same records as the [history panel](frontend/src/RequestHistory.tsx) via the shared query behind `GET /api/manager/requests`. The chat classifier receives only the manager’s questions.
 
+### Task badges
+
+Managers and supervisors see two separate labels on room cards, in task details and in completed job history.
+
+- **AI processed** means validated AI extraction created the task. **Staff reviewed** means a staff member added the task while resolving a review. A request typed by reception can still be AI processed.
+- **Auto-assigned** means workload balancing selected the cleaner. **Reassigned** means staff switched to a different cleaner. Selecting the same person leaves the label unchanged. **Staff assigned** covers a first manual assignment to an unassigned job.
+
+Turnover cleaning comes from checkout, so it only shows assignment information. Older tasks have no labels for events that were never recorded.
+
 ### Completed job history
 
 Cleaners can switch between **Pending**, **In progress** and **Completed**. Completed shows jobs assigned to that profile, including jobs a supervisor or manager marked done on its behalf. Choose a completion date in hotel time. Managers and supervisors can expand **Completed job history** below the board to filter by both date and assigned cleaner.

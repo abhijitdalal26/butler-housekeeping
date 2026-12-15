@@ -1,5 +1,6 @@
+import { TaskBadges } from "./TaskBadges";
 import { useEffect, useState } from "react";
-import { api, Board, role } from "./model";
+import { api, Board, role, TaskOrigin } from "./model";
 
 type History = {
   timezone: string;
@@ -8,6 +9,7 @@ type History = {
     room: number;
     description: string;
     assignee: string | null;
+    origin?: TaskOrigin;
     completedBy: string;
     started: string | null;
     finished: string;
@@ -102,6 +104,7 @@ export function JobHistory({ board }: { board: Board }) {
               <strong>
                 Room {job.room} · {job.description}
               </strong>
+              <TaskBadges origin={job.origin} />
               <span>
                 {job.started
                   ? "Started " + job.started

@@ -1,3 +1,4 @@
+import { TaskBadges } from "./TaskBadges";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -657,6 +658,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                 {t.description}
                 {t.started && " · In progress"}
               </strong>
+              <TaskBadges origin={t.origin} />
               <button
                 className="row"
                 onClick={() =>
@@ -709,6 +711,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           {r.completed.map((t) => (
             <blockquote key={t.id}>
               {t.description}
+              <TaskBadges origin={t.origin} />
               <small>
                 {t.cleaner || "Unassigned"} · {t.time}
               </small>

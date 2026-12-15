@@ -110,8 +110,18 @@ class Escalation(Base):
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class TaskOrigin(Base):
+    """Optional for older jobs. Processing and cleaner selection are independent."""
+
+    __tablename__ = "task_origins"
+    task: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    processed: Mapped[str | None]
+    assignment: Mapped[str | None]
+
+
 class Task(Base):
     __tablename__ = "tasks"
+    origin: Mapped[TaskOrigin | None] = relationship(lazy="selectin")
     id: Mapped[int] = mapped_column(primary_key=True)
     room: Mapped[int] = mapped_column(ForeignKey("rooms.number"))
     kind: Mapped[str]
@@ -232,6 +242,9 @@ def balance(s):
             return
         owner = min(counts, key=lambda i: (counts[i], i))
         task.cleaner = owner
+        if task.origin is None:
+            task.origin = TaskOrigin()
+        task.origin.assignment = "auto"
         counts[owner] = (counts[owner][0] + 1, task.id)
 
 

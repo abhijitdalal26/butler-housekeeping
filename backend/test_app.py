@@ -585,9 +585,12 @@ def test_history_scope_filters_and_checkout(client):
     data = client.get(
         history + "?day=" + today + "&cleaner=1", headers=supervisor
     ).json()
-    assert (
-        data == client.get(history, headers=worker).json() == client.get(history).json()
-    )
+    assert data == client.get(history).json()
+    personal = client.get(history, headers=worker).json()
+    assert personal["jobs"] == [
+        {k: v for k, v in job.items() if k != "origin"} for job in data["jobs"]
+    ]
+    assert data["jobs"][0]["origin"]["processed"] is None
     (job,) = data["jobs"]
     assert (
         job["id"] == task["id"]
@@ -862,3 +865,44 @@ def test_unanswered_guest_checkout(client, monkeypatch):
     (row,) = client.get("/api/manager/requests?room=101").json()["requests"]
     assert row["states"] == ["Needs review"] and not row["current"]
     assert row["question"] == ai.QUESTIONS["time"]
+
+
+def test_task_badges(client, monkeypatch):
+    supervisor = identity(client, "supervisor")
+    assert (
+        "origin" not in room(client, 104)["tasks"][0]
+        or room(client, 104)["tasks"][0]["origin"]["processed"] is None
+    )
+    monkeypatch.setattr(ai, "extract", lambda _: extraction())
+    assert client.post("/api/requests", json=request()).json()["status"] == "done"
+
+    def check(processed, assignment):
+        for headers in (supervisor, {}):
+            rooms = client.get("/api/board", headers=headers).json()["rooms"]
+            (task,) = next(r for r in rooms if r["number"] == 101)["tasks"]
+            assert task["origin"] == {"processed": processed, "assignment": assignment}
+        return task
+
+    task = check("ai", "auto")
+    path = f"/api/tasks/{task['id']}"
+    owner = task["cleaner"]
+    assert client.patch(path + "/assignee", json={"cleaner": owner}).is_success
+    check("ai", "auto")
+    assert client.patch(
+        path + "/assignee", headers=supervisor, json={"cleaner": owner % 4 + 1}
+    ).is_success
+    changed = check("ai", "reassigned")
+    assert client.post(path + "/complete").is_success
+    assert (
+        client.get("/api/history", headers=supervisor).json()["jobs"][0]["origin"]
+        == changed["origin"]
+    )
+    assert room(client)["completed"][0]["origin"] == changed["origin"]
+    data = {**request(), "message": "The usual please"}
+    assert client.post("/api/requests", json=data).json()["status"] == "review"
+    assert client.post(
+        f"/api/requests/{data['id']}/resolve",
+        headers=supervisor,
+        json={"tasks": ["Fresh towels"]},
+    ).is_success
+    check("staff", "auto")

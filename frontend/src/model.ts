@@ -1,4 +1,9 @@
+export type TaskOrigin = {
+  processed: "ai" | "staff" | null;
+  assignment: "auto" | "reassigned" | "manual" | null;
+};
 export type Task = {
+  origin?: TaskOrigin;
   id: number;
   started: string | null;
   kind: "guest" | "turnover";
@@ -7,6 +12,7 @@ export type Task = {
 };
 export type Room = {
   completed?: {
+    origin?: TaskOrigin;
     id: number;
     description: string;
     cleaner: string | null;

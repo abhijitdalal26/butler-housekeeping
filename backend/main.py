@@ -169,6 +169,17 @@ def conversation(req):
     return f"{req.message}\nButler: {turn.question}\nGuest: {turn.reply or 'Awaiting reply'}"
 
 
+def task_origin(task, user):
+    if user.role not in ("manager", "supervisor") or task.origin is None:
+        return {}
+    return {
+        "origin": {
+            "processed": task.origin.processed,
+            "assignment": task.origin.assignment,
+        }
+    }
+
+
 @app.get("/api/board")
 def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")]):
     today = now().date()
@@ -208,6 +219,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                         "id": task.id,
                         "description": task.description,
                         "cleaner": cleaner,
+                        **task_origin(task, user),
                         "time": task.closed.astimezone(db.zone).strftime(
                             "%d %b · %H:%M"
                         ),
@@ -231,6 +243,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                     "description": t.description,
                     "cleaner": t.cleaner,
                     "started": started.get(t.id),
+                    **task_origin(t, user),
                 }
             )
         for n, desc in s.execute(
@@ -429,6 +442,11 @@ def assign(id: int, data: Assignment, version: int | None = None):
             raise HTTPException(404, "Cleaner not found.")
         s.execute(text("select pg_advisory_xact_lock(11283)"))
         if task.cleaner != data.cleaner:
+            if task.origin is None:
+                task.origin = db.TaskOrigin()
+            task.origin.assignment = (
+                "reassigned" if task.cleaner is not None else "manual"
+            )
             progress = s.get(db.WorkStarted, task.id)
             if progress:
                 s.delete(progress)
@@ -505,6 +523,7 @@ def job_history(
                     "room": task.room,
                     "description": task.description,
                     "assignee": name,
+                    **task_origin(task, user),
                     "completedBy": name if role == "cleaner" else role.capitalize(),
                     "started": began.astimezone(db.zone).strftime("%d %b %H:%M")
                     if began
@@ -537,9 +556,17 @@ class Resolution(BaseModel):
     reason: str = Field(default="", max_length=500)
 
 
-def save(s, req, r, result):
+def save(s, req, r, result, *, processed: Literal["ai", "staff"]):
     for desc in result.tasks:
-        s.add(Task(room=r.number, source=req.id, kind="guest", description=desc))
+        s.add(
+            Task(
+                room=r.number,
+                source=req.id,
+                kind="guest",
+                description=desc,
+                origin=db.TaskOrigin(processed=processed),
+            )
+        )
     if result.tasks:
         db.balance(s)
     for desc in result.notes:
@@ -692,7 +719,7 @@ def process_message(id, number, message, capped, *, ask_guest):
                 r.version += 1
             else:
                 if result:
-                    save(s, req, r, result)
+                    save(s, req, r, result, processed="ai")
                 else:
                     r.version += 1
                 req.status = "review" if followup or reason else "done"
@@ -751,7 +778,7 @@ def resolve(id: str, data: Resolution):
                 conflict("This stay has ended. Record the outcome instead.")
         elif not data.reason.strip():
             raise HTTPException(422, "Add work or explain why no action is needed.")
-        save(s, req, r, data)
+        save(s, req, r, data, processed="staff")
         req.reason = data.reason
         return {"status": "done"}
 

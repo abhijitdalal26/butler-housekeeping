@@ -1,3 +1,4 @@
+import { TaskBadges } from "./TaskBadges";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -538,6 +539,7 @@ function Card({ r, board, open, run, busy }: Props) {
               </>
             )}
           </button>
+          <TaskBadges origin={t?.origin} />
           {person ? (
             <button
               className="action"
@@ -570,43 +572,48 @@ function Card({ r, board, open, run, busy }: Props) {
               </h3>
             )}
             {r.tasks.slice(0, 2).map((task) => (
-              <div className="workline" key={task.id}>
-                <button
-                  className="worktext"
-                  onClick={() =>
-                    open({
-                      type: "assign",
-                      room: n,
-                      task: task.id,
-                      version: r.version,
-                    })
-                  }
-                >
-                  <span>
-                    {task.description}
-                    {task.started && " · In progress"}
-                  </span>
-                  <small>
-                    {board.cleaners.find((c) => c.id === task.cleaner)?.name ??
-                      "Assign cleaner"}{" "}
-                    ▾
-                  </small>
-                </button>
-                <button
-                  className="done"
-                  disabled={busy}
-                  aria-label={"Complete " + task.description + " in room " + n}
-                  onClick={() =>
-                    run(
-                      "tasks/" + task.id + "/complete?version=" + r.version,
-                      undefined,
-                      "Room " + n + " · Task completed",
-                    )
-                  }
-                >
-                  <Check />
-                  Done
-                </button>
+              <div key={task.id}>
+                <div className="workline">
+                  <button
+                    className="worktext"
+                    onClick={() =>
+                      open({
+                        type: "assign",
+                        room: n,
+                        task: task.id,
+                        version: r.version,
+                      })
+                    }
+                  >
+                    <span>
+                      {task.description}
+                      {task.started && " · In progress"}
+                    </span>
+                    <small>
+                      {board.cleaners.find((c) => c.id === task.cleaner)
+                        ?.name ?? "Assign cleaner"}{" "}
+                      ▾
+                    </small>
+                  </button>
+                  <button
+                    className="done"
+                    disabled={busy}
+                    aria-label={
+                      "Complete " + task.description + " in room " + n
+                    }
+                    onClick={() =>
+                      run(
+                        "tasks/" + task.id + "/complete?version=" + r.version,
+                        undefined,
+                        "Room " + n + " · Task completed",
+                      )
+                    }
+                  >
+                    <Check />
+                    Done
+                  </button>
+                </div>
+                <TaskBadges origin={task.origin} />
               </div>
             ))}
             {!!r.notes.length && (
