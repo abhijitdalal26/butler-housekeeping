@@ -131,6 +131,7 @@ def test_polite_framing_and_do_not_disturb(monkeypatch):
         ("At noon bring towels and water", ["At noon bring towels", "water"]),
         ("Towels at 5", ["Towels at 5"]),
         ("Towels and soap tomorrow", ["Towels", "soap tomorrow"]),
+        ("Towels and water at 5 PM", ["Towels", "water at 5 PM"]),
     ],
 )
 def test_ambiguous_quotes_require_review(monkeypatch, message, tasks):
@@ -150,10 +151,25 @@ def test_reference_rules_and_clear_timed_job(monkeypatch):
     assert ai.interpret(message)[0].tasks == [message]
 
 
+def test_independent_timed_requests(monkeypatch):
+    tasks = ["clean my room at 5 PM", "bring two extra water bottles"]
+    monkeypatch.setattr(
+        ai, "extract", lambda _: dict(tasks=tasks, notes=[], review=False)
+    )
+    result, _ = ai.interpret(
+        "Please clean my room at 5 PM and bring two extra water bottles."
+    )
+    assert result.tasks == tasks
+
+
 def test_clarify_single_hour():
     assert ai.clarified_message("Towels at 5", "5 PM") == "Towels at 5 PM"
     assert ai.clarified_message("Towels at 5", "am") == "Towels at 5 AM"
-    assert ai.clarified_message("Towels at 5", "6 PM") == "6 PM"
+    assert ai.clarified_message("Towels at 5", "6 PM") == "Towels at 6 PM"
+    assert (
+        ai.clarified_message("Towels at 5, no cleaning", "5 PM please")
+        == "Towels at 5 PM, no cleaning"
+    )
     assert ai.clarified_message("Towels at 5 or at 6", "PM") == "PM"
 
 

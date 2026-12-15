@@ -32,6 +32,8 @@ Never treat a fragment like "yes", "two", "same as yesterday" or "at 5" as a com
 Use exact contiguous quotes. Keep quantities, timing and negation. No paraphrases.
 Split independently fulfillable requests into separate tasks. Preferences, prohibitions
 and requests to skip service are notes only. Never split a shared restriction or time.
+When a time ends one instruction and a new action follows, keep the time on the first task.
+Example: "Change sheets at 1 PM and bring soap" gives tasks ["Change sheets at 1 PM", "bring soap"].
 For ambiguity, contradictions, alternatives, another room, unclear timing, or unsupported
 requests return review=true and empty lists. Do not guess.
 Example: 'Two pillows and a blanket, please skip cleaning today' gives
@@ -80,9 +82,17 @@ def consistent(result, message):
     # A quote can be genuine but still depend on a previous conversation.
     if UNCLEAR_REFERENCE.search(message) or VAGUE_HOUR.search(message):
         return False
-    # A shared time must not disappear from one of two separate jobs.
-    if len(result.tasks) > 1 and any(TIMING.search(t) for t in result.tasks):
-        return False
+    # "Towels and water at 5 PM" shares a time. "Clean at 5 PM and bring water" doesn't.
+    timed = [bool(TIMING.search(t)) for t in result.tasks]
+    if any(timed) and not all(timed):
+        if timed != [True, False]:
+            return False
+        first = result.tasks[0]
+        next_action = r",?\s+and\s+(?:please\s+)?(?:bring|send|deliver|clean)\b"
+        if not re.search(r"\d\s*(?:am|pm)$", first, re.I) or not re.search(
+            re.escape(first) + next_action, message, re.I
+        ):
+            return False
     if re.search(r"\broom\s*#?\s*\d+|\bor\b", message, re.IGNORECASE):
         return False
     if any(RESTRICTION.search(task) for task in result.tasks):
@@ -277,14 +287,17 @@ PROVIDER_ERRORS = (
 
 
 def clarified_message(original, reply):
-    """A bare AM/PM answer can qualify a single vague hour without losing the task."""
+    """Apply a time-only reply to the original service and any preferences."""
     hours = list(VAGUE_HOUR.finditer(original))
     if len(hours) == 1:
-        hour = hours[0].group().split()[-1]
-        match = re.fullmatch(rf"(?:{hour}\s*)?(am|pm)[.!]?", reply, re.IGNORECASE)
+        match = re.fullmatch(
+            r"(?:at\s+)?(?:(1[0-2]|[1-9])\s*)?(am|pm)(?:,?\s+please)?[.!]?", reply, re.I
+        )
         if match:
             end = hours[0].end()
-            return original[:end] + " " + match[1].upper() + original[end:]
+            hour = hours[0].group().split()[-1]
+            time = (match[1] or hour) + " " + match[2].upper()
+            return original[: end - len(hour)] + time + original[end:]
     return reply
 
 
