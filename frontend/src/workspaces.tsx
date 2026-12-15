@@ -1,4 +1,4 @@
-import { LastUpdated, useSnapshot } from "./sync";
+import { useSnapshot } from "./sync";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ConciergeBell,
   Send,
+  RefreshCw,
   Clock3,
   CircleCheck,
   StickyNote,
@@ -261,6 +262,8 @@ export function Tasks({
 }
 
 type GuestRecord = {
+  createdAt: number;
+  completedAt: number | null;
   id: string;
   message: string;
   status: string;
@@ -270,262 +273,310 @@ type GuestRecord = {
   canReply: boolean;
 };
 
-function Clarify({
-  item,
-  onUpdate,
-}: {
-  item: GuestRecord;
-  onUpdate: () => Promise<void>;
-}) {
-  const [text, setText] = useState("");
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  if (sent) return <p role="status">Reply received. Updating status…</p>;
-  return (
-    <form
-      className="guestbody clarification"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError("");
-        try {
-          await api("guest/" + item.id + "/reply", { message: text });
-          setSent(true);
-          await onUpdate();
-        } catch (e) {
-          setError(e instanceof Error ? e.message : "Please try again.");
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <small>Your message · {item.time}</small>
-      <p>{item.message}</p>
-      <label>
-        {item.question}
-        <textarea
-          aria-label="Your reply"
-          rows={3}
-          required
-          maxLength={800}
-          placeholder="For example, two fresh towels"
-          disabled={busy}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <small>If it’s still unclear, our team will review both messages.</small>
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy || !text.trim()}>
-        <Send />
-        {busy ? "Sending…" : "Send reply"}
-      </button>
-    </form>
-  );
-}
+const replies: Record<string, string> = {
+  Processing: "Received. I’m checking your request…",
+  Assigned: "Housekeeping has your request. A team member is assigned.",
+  "In progress": "Housekeeping is working on it now.",
+  Completed: "All done! Let us know if you need anything else.",
+  "Instruction recorded": "I’ve saved your instructions for housekeeping.",
+  "Under review": "I’ve passed this to our team for review.",
+  "With manager": "Your request is with the manager.",
+  "Manager reviewed":
+    "The manager has reviewed your request. Please check with reception for details.",
+  Reviewed: "Our team has reviewed your request.",
+};
+
+type Outgoing = { id: string; message: string; reply: boolean; saved: boolean };
 
 export function Guest() {
-  const { data: room, updated, failure, refresh } = useSnapshot<
-    Pick<Room, "number" | "category" | "guestName"> & {
-      history: GuestRecord[];
-    }
+  const {
+    data: room,
+    updated,
+    failure,
+    refresh,
+  } = useSnapshot<
+    Pick<Room, "number" | "category" | "guestName"> & { history: GuestRecord[] }
   >(stay ? "guest" : null);
-  useEffect(() => {
-    // The verified stay determines the room, including for older /guest links.
-    if (room) {
-      history.replaceState({ stay }, "", "/guest/room-" + room.number);
-    }
-  }, [room?.number]);
+  const [draft, edit] = useState("");
+  const [target, select] = useState<string>();
+  const [outbox, setOutbox] = useState<Outgoing[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, edit] = useState("");
-  const [receipt, confirm] = useState("");
-  const [another, setAnother] = useState(false);
-  const id = useRef("");
-  function change(text: string) {
-    edit(text);
-    id.current = "";
-    setError("");
-  }
+  const retry = useRef("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const records = room?.history ?? [];
+  const unsynced = outbox.filter(
+    (o) => !records.some((r) => r.id === o.id && (!o.reply || r.reply)),
+  );
+  const busy = outbox.some((o) => !o.saved);
+  const turns = records
+    .slice()
+    .reverse()
+    .map((r) => {
+      const reply = unsynced.find((o) => o.reply && o.id === r.id);
+      return reply
+        ? {
+            ...r,
+            reply: reply.message,
+            canReply: false,
+            status: reply.saved ? "Processing" : "Sending…",
+          }
+        : r;
+    });
+  const question = turns.find((r) => r.canReply && r.id === target);
+  const processing = records.some((r) => r.status === "Processing");
+  useEffect(() => {
+    if (room) history.replaceState({ stay }, "", "/guest/room-" + room.number);
+  }, [room?.number]);
   useEffect(() => {
     const reload = () => location.reload();
     window.addEventListener("popstate", reload);
-    if (!stay) setError("Ask reception for your room’s guest link.");
-    return () => {
-      window.removeEventListener("popstate", reload);
-    };
+    return () => window.removeEventListener("popstate", reload);
   }, []);
-  async function send() {
-    setBusy(true);
+  useEffect(() => {
+    // Poll faster only while a guest is waiting on the assistant.
+    if (!processing || document.hidden) return;
+    const timer = setTimeout(() => {
+      if (!document.hidden) void refresh();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [processing, updated, refresh]);
+  const events = turns
+    .flatMap((r) => [
+      { r, at: r.createdAt, done: false },
+      ...(r.completedAt ? [{ r, at: r.completedAt, done: true }] : []),
+    ])
+    .sort((a, b) => a.at - b.at);
+  const last = turns.at(-1);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [
+    room?.number,
+    last?.id,
+    last?.status,
+    events.length,
+    unsynced.length,
+    busy,
+    target,
+    error,
+  ]);
+  useEffect(() => {
+    if (last?.canReply && !draft && !busy && !unsynced.length) select(last.id);
+  }, [last?.id, last?.canReply, busy]);
+
+  function change(value: string) {
+    edit(value);
+    retry.current = "";
     setError("");
+  }
+  async function send() {
+    if (!draft.trim() || busy) return;
+    const id = question?.id || retry.current || crypto.randomUUID();
+    const message = draft.trim();
+    const reply = !!question;
+    setOutbox([...unsynced, { id, message, reply, saved: false }]);
+    setError("");
+    edit("");
     try {
-      id.current ||= crypto.randomUUID();
-      await api("guest", { id: id.current, message });
-      setAnother(false);
-      confirm("Request received. Track progress below.");
+      if (reply) await api("guest/" + id + "/reply", { message });
+      else await api("guest", { id, message });
+      retry.current = "";
+      setOutbox((prev) =>
+        prev.map((o) => (o.id === id ? { ...o, saved: true } : o)),
+      );
+      select(undefined);
       void refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Please try again.");
-    } finally {
-      setBusy(false);
+      retry.current = reply ? "" : id;
+      setOutbox((prev) => prev.filter((o) => o.id !== id));
+      edit(message);
+      setError(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Couldn’t confirm delivery. Tap send to retry.",
+      );
+      void refresh();
     }
   }
-  const pending = room?.history.filter((item) => item.canReply) ?? [];
-  return (
-    <>
-      <Header />
-      <main className="narrow stay">
-        {!room ? (
-          failure || error ? (
+  if (!room)
+    return (
+      <>
+        <Header />
+        <main className="narrow">
+          {!stay || failure ? (
             <div role="alert" className="warning">
-              {failure || error}
-              <button onClick={() => location.reload()}>Retry</button>
+              {failure || "Ask reception for your room’s guest link."}
+              {stay && <button onClick={() => location.reload()}>Retry</button>}
             </div>
           ) : (
             "Opening your room…"
-          )
-        ) : (
-          <>
-            <div className="welcome">
-              <div>
-                <span>
-                  Room {room.number} · {room.category}
-                </span>
-                {room.guestName && (
-                  <p className="stay-name">Welcome, {room.guestName}!</p>
-                )}
-                <h1>
-                  {pending.length
-                    ? "One quick question"
-                    : receipt
-                      ? "Thank you"
-                      : "How can we help?"}
-                </h1>
-              </div>
-              <span className="art art3" />
+          )}
+        </main>
+      </>
+    );
+  return (
+    <main className="guest-chat">
+      <div className="chat-top">
+        <span className="bell">
+          <ConciergeBell />
+        </span>
+        <div>
+          <strong>Butler · Housekeeping</strong>
+          <small>The Grand Hotel · Room {room.number}</small>
+        </div>
+        <button aria-label="Refresh" onClick={refresh}>
+          <RefreshCw />
+        </button>
+      </div>
+      <div
+        className="thread"
+        role="log"
+        aria-label="Guest conversation"
+        ref={log}
+      >
+        <div className="incoming greeting">
+          <strong>
+            {room.guestName ? "Welcome, " + room.guestName + "!" : "Welcome!"}
+          </strong>
+          How can we help with your room today?
+        </div>
+        {events.map(({ r, done }) =>
+          done ? (
+            <div key={"done-" + r.id} className="incoming finished">
+              <small>{r.message}</small>
+              <CircleCheck /> Housekeeping completed your request.
             </div>
-            {pending.map((item) => (
-              <Clarify
-                key={item.id}
-                item={item}
-                onUpdate={async () => {
-                  confirm("Reply received. Track progress below.");
-                  await refresh();
-                }}
-              />
-            ))}
-            {pending.length && !another ? (
-              <button
-                className="action"
-                onClick={() => {
-                  change("");
-                  confirm("");
-                  setAnother(true);
-                }}
-              >
-                Start a separate request
-              </button>
-            ) : receipt ? (
-              <div className="guestbody" role="status">
-                <CircleCheck />
-                <p>{receipt}</p>
-                <button
-                  className="action"
-                  onClick={() => {
-                    change("");
-                    confirm("");
-                  }}
-                >
-                  New request
-                </button>
+          ) : (
+            <div key={r.id} className="turn">
+              <div className="outgoing">
+                {r.message}
+                <small>{r.time}</small>
               </div>
-            ) : (
-              <form
-                className="guestbody"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  send();
-                }}
-              >
-                <label>
-                  Message housekeeping
-                  <textarea
-                    rows={4}
-                    required
-                    maxLength={800}
-                    placeholder="Could we have two extra towels?"
-                    value={message}
-                    disabled={busy}
-                    onChange={(e) => change(e.target.value)}
-                  />
-                </label>
-                <div className="examples">
-                  {[
-                    "Extra towels",
-                    "Two pillows",
-                    "Water",
-                    "Skip cleaning today",
-                  ].map((v) => (
+              {r.question && (
+                <div className="incoming">
+                  {r.question}
+                  {r.canReply && (
                     <button
-                      key={v}
-                      type="button"
-                      disabled={
-                        busy ||
-                        message.toLowerCase().includes(v.toLowerCase()) ||
-                        message.length + v.length + 6 > 800
-                      }
-                      onClick={() =>
-                        change(
-                          message.trim()
-                            ? message.trim() + ", and " + v.toLowerCase()
-                            : v,
-                        )
-                      }
+                      disabled={busy}
+                      onClick={() => {
+                        select(r.id);
+                        input.current?.focus();
+                      }}
                     >
-                      {v}
+                      Reply
                     </button>
-                  ))}
+                  )}
                 </div>
-                <p>Shared demo · Please use fictional requests only.</p>
-                {error && (
-                  <p role="alert" className="warning">
-                    {error}
-                  </p>
-                )}
-                <button className="primary" disabled={busy || !message.trim()}>
-                  <Send />
-                  {busy ? "Sending…" : "Send request"}
-                </button>
-              </form>
-            )}
-            <div className="guesthistory">
-              <div>
-                <h2>My requests</h2>
-                <button onClick={refresh}>Refresh</button>
-              </div>
-              <LastUpdated at={updated} />
-              {failure && (
-                <p role="alert">Showing saved requests. Retrying automatically.</p>
               )}
-              {!room.history.length && (
-                <p>Requests sent from this link will appear here.</p>
+              {r.reply && <div className="outgoing">{r.reply}</div>}
+              {!r.canReply && (!r.completedAt || r.status !== "Completed") && (
+                <div className="incoming">
+                  {r.status
+                    .split(" · ")
+                    .filter((s) => !r.completedAt || s !== "Completed")
+                    .map((s) => replies[s] || s)
+                    .join(" ")}
+                </div>
               )}
-              {room.history
-                .filter((item) => !item.canReply)
-                .map((item) => (
-                  <article key={item.id}>
-                    <small>{item.time}</small>
-                    <p>{item.message}</p>
-                    {item.question && <small>Butler · {item.question}</small>}
-                    {item.reply && <p>You · {item.reply}</p>}
-                    <strong>{item.status}</strong>
-                  </article>
-                ))}
             </div>
-          </>
+          ),
         )}
-      </main>
-    </>
+        {unsynced
+          .filter((o) => !o.reply)
+          .map((o) => (
+            <div key={o.id} className="turn">
+              <div className="outgoing">
+                {o.message}
+                <small>{o.saved ? "Sent" : "Sending…"}</small>
+              </div>
+              {o.saved && <div className="incoming">{replies.Processing}</div>}
+            </div>
+          ))}
+      </div>
+      <form
+        className="guest-compose"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        {failure && (
+          <div role="alert">Updates paused. Retrying automatically.</div>
+        )}
+        {error && <div role="alert">{error}</div>}
+        {question ? (
+          <div className="reply-context">
+            <span>Replying to “{question.message}”</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => select(undefined)}
+            >
+              New request
+            </button>
+          </div>
+        ) : (
+          <div className="suggestions">
+            {[
+              "Extra towels",
+              "Two pillows",
+              "Water",
+              "Skip cleaning today",
+            ].map((label) => (
+              <button
+                key={label}
+                type="button"
+                disabled={
+                  busy ||
+                  draft.toLowerCase().includes(label.toLowerCase()) ||
+                  draft.length + label.length + 6 > 800
+                }
+                onClick={() => {
+                  change(
+                    draft.trim()
+                      ? draft.trim() + ", and " + label.toLowerCase()
+                      : label,
+                  );
+                  input.current?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="write">
+          <textarea
+            ref={input}
+            rows={1}
+            aria-label={question ? "Your reply" : "Message housekeeping"}
+            placeholder={
+              question ? "Type your reply…" : "Message housekeeping…"
+            }
+            maxLength={800}
+            value={draft}
+            readOnly={busy}
+            onChange={(e) => change(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          <button
+            aria-label={question ? "Send reply" : "Send request"}
+            disabled={busy || !draft.trim()}
+          >
+            <Send />
+          </button>
+        </div>
+        <small>Shared demo · Use fictional requests only</small>
+      </form>
+    </main>
   );
 }

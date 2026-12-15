@@ -13,33 +13,6 @@ a {
   white-space: nowrap;
   gap: 3px;
 }
-.guesthistory {
-  margin: 22px 0;
-  overflow-wrap: anywhere;
-}
-.guesthistory > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.guesthistory h2 {
-  font: 550 25px var(--serif);
-  margin: 0;
-}
-.guesthistory button {
-  min-height: 44px;
-  color: var(--ink);
-}
-.guesthistory article {
-  padding: 16px;
-}
-.guesthistory article p {
-  margin: 8px 0;
-  color: inherit;
-}
-.guesthistory article strong {
-  color: #216248;
-}
 @media (max-width: 375px) {
   .linkrow {
     gap: 4px;
@@ -88,7 +61,6 @@ a {
 .linkrow a,
 .switchboard button,
 .jobline,
-.welcome,
 .desk {
   display: flex;
   align-items: center;
@@ -110,8 +82,7 @@ a {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
-.switchboard button,
-.welcome {
+.switchboard button {
   background: #f8eddb;
   color: #2f382b;
   border-radius: 16px;
@@ -253,7 +224,6 @@ a {
 }
 .profile,
 .job,
-.guestbody,
 .caught {
   border-radius: 16px;
   border: 1px solid var(--line);
@@ -299,8 +269,7 @@ a {
   font-size: 20px;
   padding: 38px 16px;
 }
-.caught svg,
-.guestbody > svg {
+.caught svg {
   width: 38px;
   height: 38px;
   color: #277350;
@@ -311,43 +280,6 @@ a {
   display: block;
   font-size: 14px;
   margin-top: 8px;
-}
-.welcome {
-  justify-content: space-between;
-  padding: 20px 0 20px 24px;
-  border-radius: 20px 20px 0 0;
-  gap: 0;
-}
-.welcome h1 {
-  margin-top: 12px;
-  line-height: 1.05;
-}
-.guestbody {
-  margin: 0;
-  border-radius: 0 0 20px 20px;
-  padding: 24px;
-}
-.guestbody .primary {
-  width: 100%;
-  min-height: 48px;
-}
-.guestbody textarea {
-  font-size: 16px;
-}
-.guestbody .examples {
-  flex-wrap: wrap;
-  margin-top: 12px;
-}
-.guestbody .examples button {
-  font-size: 14px;
-  min-height: 44px;
-  padding: 0 14px;
-}
-.guestbody[role="status"] {
-  text-align: center;
-}
-.guestbody .action {
-  width: 100%;
 }
 @media (max-width: 1050px) {
   .switchboard {
@@ -376,16 +308,6 @@ a {
   .switchboard svg {
     display: none;
   }
-  .narrow .welcome h1 {
-    font-size: 30px;
-  }
-  .welcome {
-    padding: 16px 0 16px 18px;
-  }
-  .welcome > div {
-    font-size: 12px;
-  }
-  .guestbody,
   .job {
     padding: 16px;
   }
@@ -512,19 +434,6 @@ a {
   max-height: none;
 }
 
-.clarification {
-  overflow-wrap: anywhere;
-  border-left: 4px solid var(--ink);
-}
-.clarification p {
-  margin: 4px 0 16px;
-}
-.clarification small {
-  display: block;
-  color: #496158;
-  margin: 8px 0;
-}
-
 .stay-name {
   display: block;
   margin: 12px 0 4px;
@@ -552,4 +461,167 @@ a.whatsapp {
   color: #19563d;
   text-decoration: none;
   margin-bottom: 12px;
+}
+.guest-chat {
+  width: min(100%, 660px);
+  height: 100dvh;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  background: #f2f4ee;
+  border-inline: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 16px;
+}
+.chat-top,
+.write,
+.reply-context,
+.suggestions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-top {
+  padding: 14px 16px;
+  background: var(--ink);
+  color: white;
+}
+.chat-top small {
+  display: block;
+  font-size: 12px;
+  color: #dfede7;
+  margin-top: 3px;
+}
+.chat-top button {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+}
+.chat-top .bell,
+.write button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: #ffe6bb;
+  color: var(--ink);
+}
+.thread {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 18px 14px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.finished small {
+  display: block;
+  color: #486558;
+  border-left: 3px solid #93bb9f;
+  padding-left: 8px;
+  margin-bottom: 8px;
+}
+.finished svg {
+  vertical-align: middle;
+  color: #24704e;
+}
+.turn {
+  margin-top: 20px;
+}
+.incoming,
+.outgoing {
+  width: fit-content;
+  max-width: 84%;
+  padding: 11px 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px #193d3515;
+}
+.incoming {
+  background: white;
+  border-radius: 4px 17px 17px 17px;
+  margin-top: 8px;
+}
+.greeting strong {
+  display: block;
+  font: 600 25px var(--serif);
+  margin: 4px 0;
+}
+.incoming button,
+.reply-context button {
+  min-height: 42px;
+  text-decoration: underline;
+  flex: none;
+}
+.outgoing {
+  margin: 8px 0 0 auto;
+  background: #d6ecde;
+  border-radius: 17px 4px 17px 17px;
+}
+.outgoing small {
+  display: block;
+  text-align: right;
+  font-size: 11px;
+  color: #486558;
+  margin-top: 3px;
+}
+.guest-compose {
+  background: white;
+  padding: 10px 12px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.guest-compose > small {
+  display: block;
+  text-align: center;
+  margin-top: 7px;
+  color: #596963;
+  font-size: 11px;
+}
+.guest-compose [role="alert"] {
+  color: #913320;
+  font-size: 14px;
+}
+.suggestions {
+  gap: 6px;
+  overflow: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.suggestions button {
+  border: 1px solid #c7dace;
+  border-radius: 24px;
+  padding: 0 13px;
+  min-height: 40px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.reply-context {
+  font-size: 13px;
+}
+.reply-context span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.write {
+  margin-top: 6px;
+  gap: 7px;
+}
+.write textarea {
+  field-sizing: content;
+  min-height: 46px;
+  max-height: 100px;
+  resize: none;
+  border-radius: 22px;
+  line-height: 22px;
+  padding: 11px 15px;
+  font-size: 16px;
+  min-width: 0;
+}
+.write button {
+  background: var(--ink);
+  color: white;
 }

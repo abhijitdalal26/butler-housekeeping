@@ -107,7 +107,7 @@ Chat has a separate shared limit of 10 questions per minute and 100 per hotel da
 | [Supervisor](https://butlerboard.vercel.app/supervisor) | Assignments, workloads, complaints and unclear requests | Reassign a job, turn a message into tasks or instructions, or escalate it |
 | [Cleaner](https://butlerboard.vercel.app/cleaner) | Only jobs assigned to the selected profile, with relevant room instructions | Deliver items, mark rooms cleaned and see when the list is clear |
 | [Reception](https://butlerboard.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
-| Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and check **My requests** |
+| Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and follow progress in the same chat |
 
 Each view has its own tab title. Choose a profile to open a readable path such as [Maya’s jobs](https://butlerboard.vercel.app/cleaner/maya). Old numeric profile links still work. Staff can return to the board through the Manager link.
 
@@ -140,7 +140,7 @@ Each entry shows the room, task, start time and duration when available, finish 
 2. **Reception shares access.** On supported phones, tap **Share QR + message** and choose WhatsApp. Check that the caption includes the private link. If the app drops it, use **Copy welcome message** and paste it into the chat. **WhatsApp · text + link** works without image sharing. Staff can also show the QR code or copy just the link. Choose the recipient, check the name and room, then send manually. The draft includes the private stay link. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
 4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Start task**, then **Done** after delivery. The room stays occupied.
-5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **Assigned** through **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
+5. **The guest checks progress.** Requests appear immediately in a single chat. Clarifications and progress appear inline. When the last task finishes, a dated event places the completion message in the chat alongside a quote of the original request. Reopen the stay link to see it again. Staff names, escalation reasons and internal decision notes stay off this page.
 6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Start cleaning** and then **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
 
 ### Trying the demo without a phone

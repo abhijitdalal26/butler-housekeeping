@@ -77,13 +77,14 @@ def guest(x_stay: Annotated[UUID, Header()]):
         r = guest_room(s, x_stay)
         history = []
         work = {
-            source: (total, done, started)
-            for source, total, done, started in s.execute(
+            source: (total, done, started, finished)
+            for source, total, done, started, finished in s.execute(
                 select(
                     Task.source,
                     func.count(Task.id),
                     func.count(Task.closed),
                     func.count(db.WorkStarted.task),
+                    func.max(Task.closed),
                 )
                 .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
                 .join(Request, Task.source == Request.id)
@@ -98,7 +99,7 @@ def guest(x_stay: Annotated[UUID, Header()]):
             .where(Request.stay == r.stay)
             .order_by(Request.created.desc())
         ):
-            total, done, started = work.get(req.id, (0, 0, 0))
+            total, done, started, finished = work.get(req.id, (0, 0, 0, None))
             states = []
             if total:
                 states.append(
@@ -134,6 +135,10 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     "reply": req.clarification.reply if req.clarification else None,
                     "canReply": req.status == "waiting",
                     "status": " · ".join(states),
+                    "createdAt": req.created.timestamp(),
+                    "completedAt": finished.timestamp()
+                    if total and done == total
+                    else None,
                     "time": req.created.astimezone(db.zone).strftime("%d %b · %H:%M"),
                 }
             )

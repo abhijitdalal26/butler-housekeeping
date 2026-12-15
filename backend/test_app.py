@@ -343,10 +343,9 @@ def test_four_role_handoff(client, monkeypatch):
 
     assign_and_finish()
     assert get101(desk)["status"] == "occupied"
-    assert (
-        client.get("/api/guest", headers=guest).json()["history"][0]["status"]
-        == "Completed"
-    )
+    record = client.get("/api/guest", headers=guest).json()["history"][0]
+    assert record["status"] == "Completed"
+    assert record["completedAt"] >= record["createdAt"]
     assert client.post("/api/rooms/101/checkout", headers=desk).is_success
     assert get101(supervisor)["status"] == "dirty"
     assign_and_finish()
