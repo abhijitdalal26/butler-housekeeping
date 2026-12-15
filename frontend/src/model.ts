@@ -78,7 +78,7 @@ export type Run = (
   notice: string,
 ) => Promise<boolean>;
 const [section, profile] = location.pathname.split("/").slice(1);
-export const role = section || "manager";
+export const role = section === "housekeeping" ? "cleaner" : section || "manager";
 const label = role === "cleaner" ? "Housekeeping" : role[0].toUpperCase() + role.slice(1);
 document.title = label + " · Butler";
 const legacyId = new URLSearchParams(location.search).get("id");
@@ -116,18 +116,18 @@ export function cleanerPath(c: Cleaner, team: Cleaner[]) {
     (other) => other.id !== c.id && slugOf(other) === slug,
   );
   return (
-    "/cleaner/" + (slug && !duplicate ? slug : (slug || "staff") + "-" + c.id)
+    "/housekeeping/" + (slug && !duplicate ? slug : (slug || "staff") + "-" + c.id)
   );
 }
 
 export function selectCleaner(team: Cleaner[]) {
   const match = team.find((c) =>
     profile
-      ? cleanerPath(c, team) === "/cleaner/" + profile.toLowerCase()
+      ? cleanerPath(c, team) === "/housekeeping/" + profile.toLowerCase()
       : String(c.id) === legacyId,
   );
   cleanerId = match?.id;
-  history.replaceState(null, "", match ? cleanerPath(match, team) : "/cleaner");
+  history.replaceState(null, "", match ? cleanerPath(match, team) : "/housekeeping");
   if (match) document.title = firstName(match) + " · Butler";
   return Boolean(match);
 }

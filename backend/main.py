@@ -1183,13 +1183,16 @@ if dist.exists():
     def guest_room_page(number: int):
         return FileResponse(dist / "index.html")
 
+    @app.get("/housekeeping/{profile}", include_in_schema=False)
     @app.get("/cleaner/{profile}", include_in_schema=False)
     def cleaner_profile(profile: str):
         return FileResponse(dist / "index.html")
 
     @app.get("/{workspace}", include_in_schema=False)
     def workspace(
-        workspace: Literal["cleaner", "guest", "supervisor", "reception", "manager"],
+        workspace: Literal[
+            "housekeeping", "cleaner", "guest", "supervisor", "reception", "manager"
+        ],
     ):
         return FileResponse(dist / "index.html")
 

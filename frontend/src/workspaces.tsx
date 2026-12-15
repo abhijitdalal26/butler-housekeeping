@@ -55,7 +55,7 @@ function Header() {
 export function Workspaces({ choose }: { choose: () => void }) {
   const links = [
     ["Supervisor", "Assign & review", "/supervisor"],
-    ["Housekeeper", "My tasks", "/cleaner"],
+    ["Housekeeper", "My tasks", "/housekeeping"],
     ["Reception", "Check in & out", "/reception"],
     ["Guest", "Request service", ""],
   ];
@@ -220,7 +220,7 @@ export function Tasks({
     );
   return (
     <div className="narrow shift">
-      <a className="back" href="/cleaner">
+      <a className="back" href="/housekeeping">
         <ArrowLeft />
         Change profile
       </a>
