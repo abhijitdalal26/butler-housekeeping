@@ -77,6 +77,45 @@ header {
   height: 74px;
   gap: 22px;
 }
+.repo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 10px;
+}
+.repo-link svg {
+  width: 21px;
+  height: 21px;
+}
+.repo-link:hover,
+.repo-link:focus-visible {
+  background: #ebf5ee;
+}
+@media (max-width: 1100px) {
+  .bar:has(.repo-link) {
+    gap: 12px;
+  }
+  .repo-link span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  header .bar:has(.repo-link) {
+    gap: clamp(3px, 10vw - 29px, 12px);
+  }
+}
+@media (max-width: 350px) {
+  .bar:has(.repo-link) .ask-ai svg {
+    display: none;
+  }
+}
 .logo {
   font: 600 29px/1 var(--serif);
   letter-spacing: -1px;

@@ -4,6 +4,7 @@ import {
   ConciergeBell,
   Building2,
   CalendarDays,
+  Github,
   Search,
   Plus,
   Inbox,
@@ -200,7 +201,22 @@ function App() {
               Views <ChevronDown />
             </button>
           )}
-          {role === "manager" && <ManagerChat />}
+          {role === "manager" && (
+            <>
+              <ManagerChat />
+              <a
+                className="repo-link"
+                href="https://github.com/abhijitdalal26/butler-housekeeping"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="View source on GitHub (opens in a new tab)"
+                title="View source on GitHub"
+              >
+                <Github aria-hidden="true" />
+                <span>GitHub</span>
+              </a>
+            </>
+          )}
           <Back />
           <span className={"live " + (stale ? "offline" : "")}>
             <i />
