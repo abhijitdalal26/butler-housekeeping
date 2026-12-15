@@ -1,6 +1,22 @@
 # Butler Housekeeping
 
-A phone-friendly board for ten fictional hotel rooms. Anyone with access can see all demo messages and modify the same data. Use fictional inputs only.
+[Open the live dashboard](https://butler-housekeeping-lake.vercel.app/) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
+
+Butler Housekeeping is a mobile-friendly dashboard for ten fictional hotel rooms. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
+
+**Public demo.** Anyone can select a staff role, including manager, and change shared data. Use fictional requests only.
+
+## Technical overview
+
+React and TypeScript render the five views. They all use the same Python FastAPI service and PostgreSQL database. The live deployment runs on Vercel with Neon PostgreSQL and Groq. Only the server calls the model.
+
+| Where to look | Responsibility |
+| --- | --- |
+| [Board](frontend/src/main.tsx) and [forms](frontend/src/forms.tsx) | Room cards, search, checkout, assignments, reviews and decisions |
+| [Workspaces](frontend/src/workspaces.tsx) | Role selector, cleaner task list, guest links, QR codes and request history |
+| [API](backend/main.py) | Workspace permissions, room transitions, requests and approvals |
+| [Database](backend/db.py) | Tables, demo rooms, daily arrivals and workload balancing |
+| [Request interpretation](backend/ai.py) | English routing rules, model calls and result validation |
 
 ## Run locally
 
@@ -36,22 +52,11 @@ AI_MODEL=openai/gpt-oss-20b
 
 A missing key, ambiguous output, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
 
-## [Explore the manager dashboard](https://butler-housekeeping-lake.vercel.app/)
+## API access and booking updates
 
-The manager can operate the whole board or preview any workspace. Direct staff links open only the relevant tools. FastAPI checks a workspace token on each staff action. Anyone can select a demo identity via GET /api/demo/{role}, including manager. Real hotel use would require authenticated staff sessions and verified guest identity.
+FastAPI checks the workspace token on staff actions. The public demo issues tokens through `GET /api/demo/{role}`. Use `GET /api/demo/cleaner` to list profiles and `GET /api/demo/cleaner?cleaner=1` to select one. The client sends the token in `X-Workspace`. Guest links carry a stay identifier in the URL fragment. The guest page sends it in `X-Stay` to `GET /api/guest` and `POST /api/guest`.
 
-1. In /reception, open Guest link on an occupied room. Show the QR code at check-in or copy the link into the guest's check-in message. Anyone holding the link can see requests submitted through that stay link. Use fictional data only. The stay token travels in the URL fragment and goes to the API in X-Stay. It expires at checkout.
-2. Open the link, tap Extra towels and Skip cleaning today, then send. My requests shows progress when the guest returns. The manager can also preview the guest page from the Guest card.
-3. In /supervisor, check the assigned cleaner or reassign the task. In /cleaner, choose that profile, read the instruction and deliver the towels. Completing a delivery leaves the room occupied.
-4. In /reception, check the guest out. The cleaning task gets an assignee automatically. The cleaner marks it cleaned. Reception can now check in another guest and issue a new link.
-
-## Assignment and exceptions
-
-- Each new task goes to the cleaner with the fewest open tasks. Ties favor the oldest last assignment by task ID, then the lowest cleaner ID. A PostgreSQL transaction lock serializes simultaneous allocations. Existing assignments stay in place. All demo cleaners are assumed on duty and all tasks count equally.
-- For manual escalation, submit the Unclear example. In Supervisor, review the original, choose Escalate to manager and explain why. In Manager, open the decision banner and approve or decline with a note. The decision is recorded internally. It never moves money, changes bookings or contacts guests.
-- Try “My room was not cleaned yesterday. I want a refund and fresh towels.” English rules flag the complaint for supervisor follow-up and the refund for a manager. Only a separate, clear supply request goes to the model. A manager decision and supervisor review can remain open independently, including after checkout. These rules are conservative examples, not comprehensive language understanding.
-
-For the [sample booking events](https://heybutler.io/join/intern-exercise), use the isolated tests or send one event per POST /api/booking-events with X-Workspace set to the token from GET /api/demo/manager. Staff actions use the same header. GET /api/demo/cleaner lists profiles and GET /api/demo/cleaner?cleaner=1 selects the first.
+To replay the [assignment’s sample booking updates](https://heybutler.io/join/intern-exercise), use the isolated tests or send each event to `POST /api/booking-events` on a development database with a manager token. The duplicate checkout leaves room 101 dirty with one cleaning task. Room 102 stays occupied because the late checkout occurred before its check-in.
 
 ## Tests and deployment
 
@@ -67,6 +72,64 @@ For Vercel, deploy from the repository root with the same server-side environmen
 - One snapshot every 15 seconds keeps the client small. At larger properties, paginate history and consider push updates.
 - The first board read each hotel day simulates incoming bookings for up to two dirty rooms and one ready room. It leaves existing assignments, tasks and stays untouched. Check-in consumes that arrival. The demo never auto-resets.
 - Common supply lists can be split into separate tasks. English checks flag conflicting alternatives, room references and negative instructions treated as tasks for review. These conservative checks can route legitimate messages to staff, particularly in other languages.
-- Inference runs outside transactions. The model returns quotes, not database commands. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
+- Inference runs outside transactions. The model proposes exact quotes from the guest’s message. The server validates them before writing tasks or notes. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
 - Booking events use IDs and occurrence time instead of rebuilding a full booking ledger. The sample assumes a single reservation stream per room. Future work includes booking identifiers, migrations, staff authentication and live PMS integration.
 - Codex assisted with design, implementation, tests and browser checks. The role illustrations were AI-generated. The AI integration in the app is separately configurable.
+
+## How the dashboard is laid out
+
+The [manager dashboard](https://butler-housekeeping-lake.vercel.app/) is the starting point. Four illustrated cards open the supervisor, cleaner, reception and guest experiences. The manager can also work directly on the housekeeping board below them. **Guest** previews the guest experience for a selected stay. **Guest request** lets staff record a message on a guest’s behalf.
+
+The board is organized around the decisions staff make during a shift.
+
+- **Find work.** Search by room number, room type or cleaner. The review and manager decision banners appear when something needs attention.
+- **See priorities.** On desktop, Dirty, Occupied and Ready appear side by side. On a phone, they stack vertically. Tap a status and its count to jump to that group. Rooms marked **Arrival today** appear first within their group.
+- **Act on a room.** A dirty room shows its cleaner and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
+- **Stay in sync.** Visible boards refresh every 15 seconds. If a colleague changes a room while a form is open, check the latest version before trying again.
+
+### Who uses each view
+
+| Workspace | What needs attention | Everyday actions |
+| --- | --- | --- |
+| [Manager](https://butler-housekeeping-lake.vercel.app/) | The full property and decisions awaiting approval | Oversee work, preview each role, approve or decline exceptions with a note |
+| [Supervisor](https://butler-housekeeping-lake.vercel.app/supervisor) | Assignments, workloads, complaints and unclear requests | Reassign a job, turn a message into tasks or instructions, or escalate it |
+| [Cleaner](https://butler-housekeeping-lake.vercel.app/cleaner) | Only jobs assigned to the selected profile, with relevant room instructions | Deliver items, mark rooms cleaned and see when the list is clear |
+| [Reception](https://butler-housekeeping-lake.vercel.app/reception) | Arrivals, departures, cleaning progress and room availability | Check guests in or out, share a guest link and record a request by phone |
+| Guest | Requests submitted through the current stay’s link | Ask for service, leave instructions and check **My requests** |
+
+### A stay from check-in to checkout
+
+1. **Reception checks in a guest.** Choose any ready room and tap **Check in**. For an already occupied room, start with **Guest link**.
+2. **Reception shares access.** Show **QR code** at the desk or use **Copy link** to include it in a check-in message. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
+3. **The guest asks for help.** Select **Extra towels** and **Skip cleaning today**, then send. The towel delivery becomes a task. Skipping cleaning becomes a dated instruction that staff can read alongside the task.
+4. **Housekeeping delivers.** The system assigns a cleaner automatically. Open Supervisor to see who received the job, then choose that profile in Cleaner. Tap **Done** after delivery. The room stays occupied.
+5. **The guest checks progress.** Reopen the same link or tap **Refresh** under **My requests**. A delivery moves from **In progress** to **Completed**. Staff names, escalation reasons and internal decision notes stay off this page.
+6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the cleaner taps **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
+
+### How automatic assignment works
+
+Every new delivery or cleaning task goes to the cleaner with the fewest open tasks. For example, if Maya has three jobs, Noah has one, Elena has two and Sam has four, Noah receives the next job. The system counts each new assignment before allocating the next task.
+
+When workloads match, the cleaner whose most recent task has the oldest ID goes first. Cleaner ID breaks any remaining tie. PostgreSQL serializes simultaneous allocations. Supervisors can select the assigned name to compare open counts and reassign a job. New assignments leave existing work in place.
+
+### What the AI, supervisor and manager decide
+
+The model extracts routine tasks and instructions from guest text. Backend rules handle workload balancing, room status and routing of recognized exceptions. Staff confirm that physical work is complete.
+
+Try this message from a guest link.
+
+> My room was not cleaned yesterday. I want a refund and fresh towels.
+
+| Part of the request | Who handles it | What happens |
+| --- | --- | --- |
+| Fresh towels | Cleaner | The server separates the clear supply request, validates the model’s result and assigns the delivery. |
+| Missed cleaning | Supervisor | The complaint enters review for follow-up. The supervisor can see work already dispatched. |
+| Refund | Manager | The manager records an approval or decline with a required note. The delivery can proceed while the decision is pending. |
+
+To try **manual escalation**, choose **Guest request → Unclear** on the manager board and send the example. In Supervisor, open the review banner, choose **Escalate to manager**, explain why and select **Send to manager**. Return to Manager, open the decision banner, enter a note and choose **Approve** or **Decline**. The decision is an internal record. It does not issue a refund, change a reservation or contact the guest.
+
+### What would change in a real hotel
+
+The role picker makes the assignment easy to explore without a login. A real hotel would authenticate employees, restrict access to their assigned roles and verify guest identity. Anyone holding a valid stay link can see requests sent through it, so reception should share it privately and issue a new QR code for each stay.
+
+The demo assumes all four cleaners are on duty and every task takes equal effort. A production scheduler would also consider shifts, breaks, floor assignments and expected cleaning time. The English routing rules cover common examples and can miss unusual phrasing. Staff review remains important for ambiguous requests and provider failures.
