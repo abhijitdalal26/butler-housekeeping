@@ -1,0 +1,120 @@
+from uuid import uuid4
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from backend import main, db, ai
+
+
+@pytest.fixture
+def client(monkeypatch):
+    schema = "test_" + uuid4().hex
+    engine = db.engine
+    with engine.begin() as con:
+        con.execute(text(f"CREATE SCHEMA {schema}"))
+    local = engine.execution_options(schema_translate_map={None: schema})
+    monkeypatch.setattr(db, "engine", local)
+    monkeypatch.setenv("AI_API_KEY", "")
+    try:
+        with TestClient(main.app) as c:
+            yield c
+    finally:
+        with engine.begin() as con:
+            con.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+
+
+def room(c, n=101):
+    rooms = c.get("/api/board").json()["rooms"]
+    assert len(rooms) == 10
+    return next(r for r in rooms if r["number"] == n)
+
+
+def test_turnover(client):
+    c = client
+    url = "/api/rooms/101/checkout"
+    assert c.post(url).is_success
+    assert c.post(url).status_code == 409
+    r = room(c)
+    assert r["status"] == "dirty" and len(r["tasks"]) == 1
+    url = f"/api/tasks/{r['tasks'][0]['id']}"
+    assert c.patch(url + "/assignee", json={"cleaner": 1}).is_success
+    assert room(c)["tasks"][0]["cleaner"] == 1
+    assert c.post(url + "/complete").is_success
+    assert c.post(url + "/complete").status_code == 409
+    assert room(c)["status"] == "ready"
+    assert c.post("/api/rooms/101/demo-checkin").is_success
+    assert room(c)["status"] == "occupied"
+
+
+def test_events(client):
+    for id, kind, n, hour in [
+        (1, "checkout", 101, 10),
+        (1, "checkout", 101, 10),
+        (2, "checkin", 102, 14),
+        (3, "checkout", 102, 9),
+    ]:
+        assert client.post(
+            "/api/booking-events",
+            json=dict(
+                event_id=f"e{id}",
+                type=kind,
+                room=str(n),
+                occurred_at=f"2027-01-10T{hour:02}:00:00Z",
+            ),
+        ).is_success
+    assert len(room(client)["tasks"]) == 1
+    assert room(client, 102)["status"] == "occupied"
+
+
+def request():
+    return dict(
+        room=101, message="Extra towels and skip cleaning today", id=str(uuid4())
+    )
+
+
+@pytest.mark.parametrize("failure", ["missing", "timeout", "malformed", "checkout"])
+def test_review(client, monkeypatch, failure):
+    data = request()
+
+    def provider(message):
+        if failure == "timeout":
+            raise TimeoutError()
+        if failure == "checkout":
+            client.post("/api/rooms/101/checkout")
+        if failure == "malformed":
+            return {}
+        return extraction()
+
+    if failure != "missing":
+        monkeypatch.setattr(ai, "extract", provider)
+    for _ in range(2):
+        assert client.post("/api/requests", json=data).json()["status"] == "review"
+    assert (
+        len(
+            [
+                r
+                for r in client.get("/api/board").json()["reviews"]
+                if r["id"] == data["id"]
+            ]
+        )
+        == 1
+    )
+    url = "/api/requests/" + data["id"] + "/resolve"
+    if failure == "checkout":
+        assert client.post(url, json={"tasks": ["Deliver towels"]}).status_code == 409
+        return
+    assert client.post(url, json={"tasks": ["Deliver towels"]}).is_success
+    assert client.post(url, json={"tasks": ["Deliver towels"]}).status_code == 409
+    assert len(room(client)["tasks"]) == 1
+
+
+def extraction():
+    return dict(tasks=["Extra towels"], notes=["skip cleaning today"], review=False)
+
+
+def test_extract(client, monkeypatch):
+    monkeypatch.setattr(ai, "extract", lambda message: extraction())
+    assert client.post("/api/requests", json=request()).json()["status"] == "done"
+    r = room(client)
+    assert r["notes"] == ["skip cleaning today"]
+    assert client.post(f"/api/tasks/{r['tasks'][0]['id']}/complete").is_success
+    assert room(client)["status"] == "occupied"

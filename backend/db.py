@@ -1,0 +1,153 @@
+import os
+from datetime import datetime, date
+from zoneinfo import ZoneInfo
+from uuid import uuid4
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, DateTime, ForeignKey, Index, select, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
+
+load_dotenv()
+zone = ZoneInfo(os.getenv("HOTEL_TIMEZONE", "Asia/Kolkata"))
+engine = create_engine(
+    os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1),
+    pool_pre_ping=True,
+)
+
+
+def now():
+    return datetime.now(zone)
+
+
+def uid():
+    return str(uuid4())
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+    number: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    category: Mapped[str]
+    status: Mapped[str]
+    arrival: Mapped[date | None]
+    stay: Mapped[str | None]
+    version: Mapped[int] = mapped_column(default=1)
+    changed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Cleaner(Base):
+    __tablename__ = "cleaners"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+
+class Request(Base):
+    __tablename__ = "requests"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    room: Mapped[int] = mapped_column(ForeignKey("rooms.number"))
+    stay: Mapped[str | None]
+    message: Mapped[str]
+    status: Mapped[str]
+    reason: Mapped[str] = mapped_column(default="")
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room: Mapped[int] = mapped_column(ForeignKey("rooms.number"))
+    kind: Mapped[str]
+    description: Mapped[str]
+    cleaner: Mapped[int | None] = mapped_column(ForeignKey("cleaners.id"))
+    source: Mapped[str | None] = mapped_column(ForeignKey("requests.id"))
+    closed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        Index(
+            "one_turnover",
+            "room",
+            unique=True,
+            postgresql_where=text("kind='turnover' AND closed IS NULL"),
+        ),
+    )
+
+
+class Note(Base):
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(ForeignKey("requests.id"))
+    description: Mapped[str]
+    expires: Mapped[date | None]
+
+
+class Event(Base):
+    __tablename__ = "events"
+    event_id: Mapped[str] = mapped_column(primary_key=True)
+    type: Mapped[str]
+    room: Mapped[int]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+def seed():
+    Base.metadata.create_all(engine)
+    with Session(engine) as s, s.begin():
+        s.execute(text("select pg_advisory_xact_lock(11280)"))
+        if s.scalar(select(Room).limit(1)):
+            return
+        s.add_all(
+            [
+                Cleaner(id=i, name=n)
+                for i, n in enumerate(
+                    ["Maya Patel", "Noah Davis", "Elena Rossi", "Sam Lee"], 1
+                )
+            ]
+        )
+        today = now().date()
+        for i, state in enumerate("ordoodrdro", 101):
+            s.add(
+                Room(
+                    number=i,
+                    status={"o": "occupied", "d": "dirty", "r": "ready"}[state],
+                    category=[
+                        "Deluxe King",
+                        "Superior Twin",
+                        "Classic Queen",
+                        "Junior Suite",
+                    ][(i - 101) % 4],
+                    arrival=today if i in [103, 102, 106] else None,
+                    stay=uid() if state == "o" else None,
+                )
+            )
+        s.flush()
+        for n, c in [(103, None), (106, 1), (108, 3)]:
+            s.add(Task(room=n, kind="turnover", description="Clean room", cleaner=c))
+        for n, msg, state in [
+            (104, "Could you bring extra towels?", "done"),
+            (105, "Please skip cleaning today", "done"),
+            (110, "Could I have the same as yesterday?", "review"),
+        ]:
+            req = Request(
+                id=uid(),
+                room=n,
+                stay=s.get(Room, n).stay,
+                message=msg,
+                status=state,
+                reason="The guest hasn't specified what they need."
+                if state == "review"
+                else "",
+            )
+            s.add(req)
+            s.flush()
+            if n == 104:
+                s.add(
+                    Task(
+                        room=n, kind="guest", description="Extra towels", source=req.id
+                    )
+                )
+            if n == 105:
+                s.add(
+                    Note(
+                        source=req.id, description="Skip cleaning today", expires=today
+                    )
+                )
