@@ -77,6 +77,11 @@ a {
   color: var(--muted);
   font-weight: 400;
 }
+@media (min-width: 761px) {
+  dialog:has(.switchboard) {
+    width: min(640px, 94vw);
+  }
+}
 .switchboard {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -465,12 +470,22 @@ a {
     padding: 0 10px;
   }
 }
-@media (max-width: 360px) {
-  .switchboard small {
-    font-size: 10px;
+@media (max-width: 440px) {
+  .switchboard {
+    grid-template-columns: 1fr;
   }
   .switchboard .art {
-    width: 36%;
+    width: 80px;
+  }
+  .switchboard button {
+    padding-right: 16px;
+    font-size: 16px;
+  }
+  .switchboard small {
+    font-size: 13px;
+  }
+  .switchboard svg {
+    display: block;
   }
 }
 
