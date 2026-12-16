@@ -150,7 +150,7 @@ def test_conflicting_id_is_not_a_retry(client):
 def request():
     return {
         "room": 101,
-        "message": "Extra towels and skip cleaning today",
+        "message": "Hello, could we have Extra towels and also skip cleaning today",
         "id": str(uuid4()),
     }
 
@@ -718,7 +718,7 @@ def test_history_midnight_and_staff_completion(client, monkeypatch):
 
 def test_chat_manager_only_and_no_guest_data(client, monkeypatch):
     url = "/api/manager/chat"
-    data = {"question": "Which rooms need cleaning?"}
+    data = {"question": "Which rooms should be cleaned next?"}
     for role in ("supervisor", "reception", "cleaner?cleaner=1"):
         assert (
             client.post(url, headers=identity(client, role), json=data).status_code
@@ -992,7 +992,7 @@ def test_guest_saved_before_ai_and_retry_is_safe(client, monkeypatch):
 
     key = room(client)["guestLink"].split("#")[1]
     headers = {"X-Stay": key}
-    data = {"id": str(uuid4()), "message": "Two towels"}
+    data = {"id": str(uuid4()), "message": "Two towels after dinner"}
     queued = []
     monkeypatch.setattr(
         BackgroundTasks,
@@ -1121,7 +1121,7 @@ def test_dispatch_pending_cleaning(client, monkeypatch):
             lambda *_: {"topic": "rooms", "status": "dirty", **filters},
         )
         return client.post(
-            "/api/manager/chat", json={"question": "Which rooms need cleaning?"}
+            "/api/manager/chat", json={"question": "What should we clean next?"}
         ).json()["targets"]
 
     url = "/api/manager/dispatch"
@@ -1212,3 +1212,41 @@ def test_shift_dispatch_and_inventory(client):
         ).status_code
         == 403
     )
+
+
+def test_standard_requests_bypass_model_and_budget(client, monkeypatch):
+    monkeypatch.setattr(
+        ai, "structured", lambda *_: pytest.fail("Unexpected model call")
+    )
+    monkeypatch.setenv("AI_DAILY_LIMIT", "0")
+    headers = {"X-Stay": room(client)["guestLink"].split("#")[1]}
+    data = {
+        "id": str(uuid4()),
+        "message": "Please bring two bottles of water and extra towels, and skip cleaning today.",
+    }
+    for _ in range(2):
+        assert client.post("/api/guest", json=data, headers=headers).is_success
+    current = room(client)
+    assert [j["description"] for j in current["tasks"]] == [
+        "two bottles of water",
+        "extra towels",
+    ]
+    assert all(j["origin"]["processed"] == "standard" for j in current["tasks"])
+    assert "skip cleaning today" in current["notes"]
+    assert (
+        client.post(
+            "/api/requests", json={**request(), "message": "Water bottle"}
+        ).json()["status"]
+        == "done"
+    )
+    assert client.post(
+        "/api/manager/chat", json={"question": "Which rooms need cleaning?"}
+    ).is_success
+    for msg in [
+        "No towels",
+        "Towels or soap",
+        "Water at 5",
+        "Two towels if possible",
+        "Towels for room 412",
+    ]:
+        assert ai.standard_request(msg) is None

@@ -53,7 +53,7 @@ AI_BASE_URL=https://api.groq.com/openai/v1
 AI_MODEL=openai/gpt-oss-20b
 ```
 
-A missing key, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. After AI_DAILY_LIMIT submissions in the hotel day, new requests go to review. Use provider spending controls too.
+A missing key, timeout or failed validation sends the saved message to staff. Processing records older than a minute can be recovered from review. A property-wide limit of 20 submissions per minute rejects excess traffic. AI_DAILY_LIMIT caps daily interpretation attempts. Standard requests continue to work when this limit is reached. Use provider spending controls too.
 
 ## API access and booking updates
 
@@ -93,9 +93,9 @@ The board is organized around the decisions staff make during a shift.
 
 ### Ask Butler
 
-On the manager board, open **Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. When a reply includes pending turnover work, **Clean 103 next** prioritizes one job and **Prioritize all** applies to the listed jobs. Each click updates the housekeepers’ queues directly. The server checks room versions and preserves existing assignments. The room stays Dirty until cleaning is marked complete. Buttons disappear for work already started or prioritized. Other changes use the board controls.
+On the manager board, open **Reports & chat → Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. When a reply includes pending turnover work, **Clean 103 next** prioritizes one job and **Prioritize all** applies to the listed jobs. Each click updates the housekeepers’ queues directly. The server checks room versions and preserves existing assignments. The room stays Dirty until cleaning is marked complete. Buttons disappear for work already started or prioritized. Other changes use the board controls.
 
-The [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two prior questions to the configured AI provider through `POST /api/manager/chat`. The [report code](backend/manager.py) validates the model’s choice of report and calculates the answer from hotel records. The model never receives a board dump or executes database queries. The conversation stays in the tab until cleared or refreshed. Only usage timestamps are persisted for chat limits. The public demo allows anyone to select the manager role, so use fictional questions only.
+The four example reports use built-in rules. For other questions, the [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two prior questions to the configured AI provider through `POST /api/manager/chat`. The [report code](backend/manager.py) validates the model’s choice of report and calculates the answer from hotel records. The model never receives a board dump or executes database queries. The conversation stays in the tab until cleared or refreshed. Only usage timestamps are persisted for chat limits. The public demo allows anyone to select the manager role, so use fictional questions only.
 
 Chat has a separate shared limit of 10 questions per minute and 100 per hotel day by default. Set `CHAT_DAILY_LIMIT` on the backend to change the daily allowance. Provider quotas still apply across both AI features.
 
@@ -165,7 +165,7 @@ Each entry shows the room, task, start time and duration when available, finish 
 
 ### Trying the demo without a phone
 
-Choose **Roles → Guest** and select an occupied room. To try the AI directly on the board, choose **Log Guest Request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
+Choose **Roles → Guest** and select an occupied room. To try deterministic routing, choose **Log guest request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
 
 ### Why the board comes first
 
@@ -179,7 +179,7 @@ Unstarted work can move after a missed response, a duty change or a projected de
 
 ### What the AI, supervisor and manager decide
 
-The model extracts routine tasks and instructions from guest text. Backend rules handle workload balancing, room status and routing of recognized exceptions. Staff confirm that physical work is complete.
+A full-message parser handles standard supplies, quantities and skip-cleaning notes. Other free-text requests can use AI interpretation. Backend rules handle workload balancing, room status and routing of recognized exceptions. Staff confirm that physical work is complete.
 
 Try this message from a guest link.
 

@@ -33,7 +33,16 @@ import "./styles.css";
 import "./workspaces.css";
 import { role, desk, supervisor } from "./model";
 import { Back, Guest, Picker, Tasks } from "./workspaces";
-import { api, applyEdit, Board, Room, RoomEdit, Panel, Run, initials } from "./model";
+import {
+  api,
+  applyEdit,
+  Board,
+  Room,
+  RoomEdit,
+  Panel,
+  Run,
+  initials,
+} from "./model";
 import { ManagerChat } from "./ManagerChat";
 import { RequestHistory } from "./RequestHistory";
 import { JobHistory } from "./history";
@@ -47,15 +56,56 @@ const groups = [
 ] as const;
 
 function Staff() {
-  const [desk, setDesk] = useState<{room?:number; panel?:Panel} | null>(null);
-  return desk ? <App initial={desk.room} initialPanel={desk.panel} back={() => setDesk(null)}/> : <Operations openDesk={(room,panel)=>setDesk({room,panel})}/>;
+  const [desk, setDesk] = useState<{ room?: number; panel?: Panel } | null>(
+    null,
+  );
+  const [message, setMessage] = useState("");
+  return (
+    <>
+      {(!desk || desk.panel) && (
+        <Operations
+          message={message}
+          active={!desk}
+          openDesk={(room, panel) => {
+            setMessage("");
+            setDesk({ room, panel });
+          }}
+        />
+      )}
+      {desk && (
+        <App
+          initial={desk.room}
+          initialPanel={desk.panel}
+          back={(notice = "") => {
+            setMessage(notice);
+            setDesk(null);
+          }}
+        />
+      )}
+    </>
+  );
 }
-function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;back:()=>void}) {
-  const { data, setData, updated, failure: stale, refresh } = useSnapshot<Board>("board");
+function App({
+  initial,
+  initialPanel,
+  back,
+}: {
+  initial?: number;
+  initialPanel?: Panel;
+  back: (notice?: string) => void;
+}) {
+  const {
+    data,
+    setData,
+    updated,
+    failure: stale,
+    refresh,
+  } = useSnapshot<Board>("board");
   const [pending, setPending] = useState<RoomEdit[]>([]);
   // Polls can still update unrelated rooms while a write is in flight.
   const board = pending.reduce<Board | undefined>(
-    (snapshot, edit) => snapshot && applyEdit(snapshot, edit, true), data,
+    (snapshot, edit) => snapshot && applyEdit(snapshot, edit, true),
+    data,
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,7 +113,7 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
   const [notice, setNotice] = useState("");
   const [receipt, setReceipt] = useState<Panel | null>(null);
   const [search, setSearch] = useState(initial ? String(initial) : "");
-  const [panel, setPanel] = useState<Panel | null>(initialPanel??null);
+  const [panel, setPanel] = useState<Panel | null>(initialPanel ?? null);
   const [selectedStatus, selectStatus] = useState<Room["status"]>("dirty");
   const [mobile, setMobile] = useState(
     () => window.matchMedia("(max-width: 790px)").matches,
@@ -78,6 +128,10 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
   const [hidden, hide] = useState<string[]>([]);
   const timer = useRef<number>(0);
   function open(p: Panel | null) {
+    if (!p && initialPanel) {
+      back();
+      return;
+    }
     setPanel(p);
     setError("");
     setNotice("");
@@ -87,7 +141,7 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
     if (edit) {
       if (pending.some((e) => e.room.number === edit.room.number)) return false;
       setPending((list) => [...list, edit]);
-      if ("cleaner" in edit) setPanel(null);
+      if ("cleaner" in edit && !initialPanel) setPanel(null);
     } else setBusy(true);
     setReceipt(null);
     setError("");
@@ -95,6 +149,10 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
     try {
       const data = await api(url, body);
       if (edit) {
+        if (initialPanel) {
+          back(message);
+          return true;
+        }
         setData((snapshot) => snapshot && applyEdit(snapshot, edit, false));
         void refresh();
         return true;
@@ -115,6 +173,10 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
         } else {
           message = "Request received · Still processing";
         }
+      }
+      if (initialPanel && !(data.moved && data.status === "occupied")) {
+        back(message);
+        return true;
       }
       setPanel(
         data.moved && data.status === "occupied"
@@ -150,6 +212,16 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
       else setBusy(false);
     }
   };
+  if (initialPanel) {
+    if (!board || !panel)
+      return (
+        <div className="toast" role="status">
+          {stale || "Opening details…"}
+          <button onClick={() => back()}>Cancel</button>
+        </div>
+      );
+    return <Panels {...{ panel, board, run, open, error, busy }} />;
+  }
   const review = board?.reviews ?? [];
   const approvals = board?.approvals ?? [];
   const searching = !!search.trim();
@@ -241,11 +313,16 @@ function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;ba
           <Back />
         </div>
       </header>
-      <main className="wrap"><button onClick={back}>Back to operations</button>
+      <main className="wrap">
+        <button onClick={() => back()}>Back to operations</button>
         {role !== "cleaner" && (
           <div className="title">
             <h1>
-              {desk ? "Reception" : supervisor ? "Supervisor" : "Manager dashboard"}
+              {desk
+                ? "Reception"
+                : supervisor
+                  ? "Supervisor"
+                  : "Manager dashboard"}
             </h1>
             <label className="search">
               <Search />
@@ -690,11 +767,9 @@ function Card({ r, board, open, run, busy }: Props) {
             {(r.tasks.length > 2 || r.notes.length > 2) && (
               <button onClick={detail}>View all tasks and notes →</button>
             )}
-            {!t &&
-              !r.notes.length &&
-              !reviews.length && !decisions.length && (
-                <span>No open requests</span>
-              )}
+            {!t && !r.notes.length && !reviews.length && !decisions.length && (
+              <span>No open requests</span>
+            )}
           </div>
           {!supervisor && (
             <button

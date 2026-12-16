@@ -567,7 +567,7 @@ export function Guest() {
             {[
               "Extra towels",
               "Two pillows",
-              "Water",
+              "Water bottle",
               "Skip cleaning today",
             ].map((label) => (
               <button
@@ -658,6 +658,7 @@ export function Guest() {
                     [
                       "Reviewed",
                       "Instruction recorded",
+                      "Finding a housekeeper",
                       "Processing",
                       "Sending…",
                     ].includes(r.status)) && (

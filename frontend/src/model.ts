@@ -1,5 +1,5 @@
 export type TaskOrigin = {
-  processed: "ai" | "staff" | null;
+  processed: "standard" | "ai" | "staff" | null;
   assignment: "auto" | "reassigned" | "manual" | null;
 };
 export type Task = {
@@ -54,13 +54,19 @@ export type Board = {
   team?: {
     id: number | null;
     name: string;
-    jobs: {id:number;room:number;label:string;started:boolean;priority:boolean}[];
+    jobs: {
+      id: number;
+      room: number;
+      label: string;
+      started: boolean;
+      priority: boolean;
+    }[];
   }[];
   approvals: Omit<Review, "decision" | "current">[];
   date: string;
   rooms: Room[];
   reviews: Review[];
-  cleaners: { id: number; name: string }[];
+  cleaners: { id: number; name: string; onDuty?: boolean }[];
 };
 export type Panel =
   | { type: "approvals"; id?: string }
@@ -79,10 +85,18 @@ export type RoomEdit =
   | { room: Room; task: number; started: string };
 
 // Apply only to the snapshot the user edited. A newer server version wins.
-export function applyEdit(board: Board, edit: RoomEdit, saving: boolean): Board {
+export function applyEdit(
+  board: Board,
+  edit: RoomEdit,
+  saving: boolean,
+): Board {
   const target = board.rooms.find((r) => r.number === edit.room.number);
   if (!target || target.version !== edit.room.version) return board;
-  const room = { ...target, saving, version: target.version + (saving ? 0 : 1) };
+  const room = {
+    ...target,
+    saving,
+    version: target.version + (saving ? 0 : 1),
+  };
   let team = board.team;
   if ("arrival" in edit) {
     room.arrival = edit.arrival;
@@ -92,7 +106,9 @@ export function applyEdit(board: Board, edit: RoomEdit, saving: boolean): Board 
       if ("started" in edit) return { ...t, started: edit.started };
       if (edit.cleaner === t.cleaner) return t;
       return {
-        ...t, cleaner: edit.cleaner, started: null,
+        ...t,
+        cleaner: edit.cleaner,
+        started: null,
         origin: {
           processed: t.origin?.processed ?? null,
           assignment: t.cleaner == null ? "manual" : "reassigned",
@@ -108,8 +124,11 @@ export function applyEdit(board: Board, edit: RoomEdit, saving: boolean): Board 
       }));
     }
   }
-  const rooms = board.rooms.map((r) => r === target ? room : r);
-  if ("arrival" in edit) rooms.sort((a, b) => Number(b.arrival) - Number(a.arrival) || a.number - b.number);
+  const rooms = board.rooms.map((r) => (r === target ? room : r));
+  if ("arrival" in edit)
+    rooms.sort(
+      (a, b) => Number(b.arrival) - Number(a.arrival) || a.number - b.number,
+    );
   return { ...board, rooms, team };
 }
 
@@ -120,8 +139,10 @@ export type Run = (
   edit?: RoomEdit,
 ) => Promise<boolean>;
 const [section, profile] = location.pathname.split("/").slice(1);
-export const role = section === "housekeeping" ? "cleaner" : section || "manager";
-const label = role === "cleaner" ? "Housekeeping" : role[0].toUpperCase() + role.slice(1);
+export const role =
+  section === "housekeeping" ? "cleaner" : section || "manager";
+const label =
+  role === "cleaner" ? "Housekeeping" : role[0].toUpperCase() + role.slice(1);
 document.title = label + " · Butler";
 const legacyId = new URLSearchParams(location.search).get("id");
 let cleanerId: number | undefined;
@@ -139,11 +160,7 @@ export const stay: string =
 if (role === "guest") {
   history.replaceState(stay ? { stay } : null, "", location.pathname);
 } else if (role !== "cleaner") {
-  history.replaceState(
-    null,
-    "",
-    role === "manager" ? "/" : "/" + role,
-  );
+  history.replaceState(null, "", role === "manager" ? "/" : "/" + role);
 }
 
 type Cleaner = Board["cleaners"][number];
@@ -158,7 +175,8 @@ export function cleanerPath(c: Cleaner, team: Cleaner[]) {
     (other) => other.id !== c.id && slugOf(other) === slug,
   );
   return (
-    "/housekeeping/" + (slug && !duplicate ? slug : (slug || "staff") + "-" + c.id)
+    "/housekeeping/" +
+    (slug && !duplicate ? slug : (slug || "staff") + "-" + c.id)
   );
 }
 
@@ -169,7 +187,11 @@ export function selectCleaner(team: Cleaner[]) {
       : String(c.id) === legacyId,
   );
   cleanerId = match?.id;
-  history.replaceState(null, "", match ? cleanerPath(match, team) : "/housekeeping");
+  history.replaceState(
+    null,
+    "",
+    match ? cleanerPath(match, team) : "/housekeeping",
+  );
   if (match) document.title = firstName(match) + " · Butler";
   return Boolean(match);
 }
@@ -195,7 +217,9 @@ export async function api(path: string, body?: unknown): Promise<any> {
   const res = await fetch("/api/" + path, {
     cache: "no-store",
     method:
-      path === "board" || path === "operations" || path.startsWith("inventory?") ||
+      path === "board" ||
+      path === "operations" ||
+      path.startsWith("inventory?") ||
       path.startsWith("history?") ||
       path.startsWith("manager/requests?") ||
       path.startsWith("demo/") ||

@@ -55,6 +55,25 @@ For completed jobs set yesterday true only for yesterday. Always return false fo
 
 
 def classify(chat: Chat) -> Report:
+    presets = {
+        "which rooms need cleaning": ("rooms", "dirty", False),
+        "who has the fewest open jobs": ("workload", None, False),
+        "which guest requests are still unresolved": ("requests", None, True),
+        "what are guests requesting most frequently": ("frequent", None, False),
+    }
+    preset = presets.get(chat.question.casefold().rstrip("?!."))
+    if preset:
+        topic, status, unresolved = preset
+        return Report(
+            topic=topic,
+            status=status,
+            room=None,
+            cleaner=None,
+            arrivals=False,
+            today=False,
+            yesterday=False,
+            unresolved=unresolved,
+        )
     raw = ai.structured(chat.model_dump_json(), PROMPT, Report)
     # Compatible providers may use null for an inactive switch.
     if isinstance(raw, dict):
@@ -119,7 +138,9 @@ def answer(q: Report, board: dict, jobs: list) -> str:
         or q.cleaner.casefold() in (name.casefold(), name.split()[0].casefold())
     ]
     if not owners:
-        return "I couldn't match that housekeeper. Try " + ", ".join(names.values()) + "."
+        return (
+            "I couldn't match that housekeeper. Try " + ", ".join(names.values()) + "."
+        )
     numbers = {r["number"] for r in rooms}
     if q.topic == "completed":
         matches = [

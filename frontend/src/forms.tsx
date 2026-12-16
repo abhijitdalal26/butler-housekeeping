@@ -15,7 +15,7 @@ import {
   UserRoundPlus,
   Inbox,
 } from "lucide-react";
-import { Board, Panel, Run, initials } from "./model";
+import { Board, Panel, Run, Room, initials } from "./model";
 import { desk, role, supervisor } from "./model";
 import { Workspaces } from "./workspaces";
 import { GuestLinks } from "./sharing";
@@ -42,7 +42,9 @@ type Props = {
 };
 export function Panels(props: Props) {
   const { panel: p, open, busy, error } = props;
-  const saving = "room" in p && props.board.rooms.some((r) => r.number === p.room && r.saving);
+  const saving =
+    "room" in p &&
+    props.board.rooms.some((r) => r.number === p.room && r.saving);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.scrollTo(0, 0);
@@ -89,7 +91,8 @@ export function Panels(props: Props) {
 }
 function Body({ board: b, panel: p, run, open, busy }: Props) {
   const occupied = b.rooms.filter((r) => r.status === "occupied");
-  const [guest, setGuest] = useState(occupied[0]);
+  const [guest, setGuest] = useState<Room>();
+  const [roomNumber, setRoomNumber] = useState("");
   const valid = occupied.some(
     (r) => r.number === guest?.number && r.version === guest.version,
   );
@@ -128,7 +131,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
     return (
       <>
         {title("Guest request")}
-        {!guest ? (
+        {!occupied.length ? (
           <p>
             {b.rooms.some((r) => r.status === "ready")
               ? "No occupied rooms. Open a Ready room and select Check in."
@@ -138,7 +141,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!valid) return;
+              if (!valid || !guest) return;
               id.current ||= submissionId();
               run(
                 "requests",
@@ -154,27 +157,36 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
           >
             <label>
               Room
-              <select
+              <input
                 required
-                value={valid ? guest.number : ""}
+                inputMode="numeric"
+                placeholder="Enter an occupied room number"
+                list="occupied-rooms"
+                value={roomNumber}
                 onChange={(e) => {
                   id.current = "";
+                  setRoomNumber(e.target.value);
                   setGuest(
-                    occupied.find((r) => r.number === Number(e.target.value))!,
+                    occupied.find((r) => String(r.number) === e.target.value),
                   );
                 }}
-              >
-                {!valid && (
-                  <option value="" disabled>
-                    Room changed. Select again
-                  </option>
-                )}
+              />
+              <datalist id="occupied-rooms">
                 {occupied.map((r) => (
                   <option key={r.number} value={r.number}>
-                    {r.number} · {r.category}
+                    {r.category}
                   </option>
                 ))}
-              </select>
+              </datalist>
+              {roomNumber && (
+                <small>
+                  {valid
+                    ? guest?.category
+                    : guest
+                      ? "Room changed. Enter the number again."
+                      : "Choose an occupied room."}
+                </small>
+              )}
             </label>
             <label>
               How can we help?
@@ -198,6 +210,8 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
                     "Task + note",
                     "Can I have extra towels, and please skip cleaning today.",
                   ],
+                  ["Water bottle", "One bottle of water"],
+                  ["Extra towels", "Extra towels"],
                   ["Two items", "Two pillows and a blanket, please."],
                   ["Unclear", "The usual, please."],
                   ["Manager review", "I want a refund and fresh towels."],
@@ -460,12 +474,25 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   }
   if (!("room" in p)) return null;
   const n = p.room,
-    r = b.rooms.find((v) => v.number === n)!;
+    r = b.rooms.find((v) => v.number === n);
+  if (!r)
+    return (
+      <>
+        {title("Room unavailable")}
+        <p>Room {n} isn’t in this hotel. Check the number and try again.</p>
+        <button className="primary" onClick={() => open(null)}>
+          Back to search
+        </button>
+      </>
+    );
   const pending = b.reviews.filter((q) => q.room === n && q.current);
   const canSetArrival = (desk || role === "manager") && r.status !== "occupied";
   const selected =
     p.type === "assign" ? r.tasks.find((t) => t.id === p.task) : undefined;
-  if ((p.type !== "detail" && p.version !== r.version) || (p.type === "assign" && !selected))
+  if (
+    (p.type !== "detail" && p.version !== r.version) ||
+    (p.type === "assign" && !selected)
+  )
     return (
       <>
         {title("Room " + n + " has changed")}
@@ -570,41 +597,53 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
   if (p.type === "assign" && selected)
     return (
       <>
-        {title(selected?.cleaner ? "Reassign housekeeper" : "Assign housekeeper")}
+        {title(
+          selected?.cleaner ? "Reassign housekeeper" : "Assign housekeeper",
+        )}
         <p>
           Room {n} · {selected?.description ?? r.category}
         </p>
-        {b.cleaners.map((c) => (
-          <button
-            className="row"
-            key={c.id}
-            onClick={() =>
-              run(
-                "tasks/" + p.task + "/assignee?version=" + p.version,
-                { cleaner: c.id },
-                c.name + " assigned to room " + n,
-                { room: r, task: selected.id, cleaner: c.id },
-              )
-            }
-          >
-            <i className={"avatar a" + c.id}>{initials(c.name)}</i>
-            {c.name}
-            <div className="space" />
-            <small>
-              {
-                b.rooms
-                  .flatMap((room) => room.tasks)
-                  .filter((t) => t.cleaner === c.id).length
-              }{" "}
-              open
-            </small>
-            {r.tasks.find((v) => v.id === p.task)?.cleaner === c.id ? (
-              <Check />
-            ) : (
-              <ChevronRight />
-            )}
-          </button>
-        ))}
+        {!b.cleaners.some((c) => c.onDuty !== false) && (
+          <p>No one is on duty. Open Team to update shift coverage.</p>
+        )}
+        {b.cleaners
+          .filter((c) => c.onDuty !== false)
+          .map((c) => (
+            <button
+              className="row"
+              key={c.id}
+              onClick={() =>
+                (!selected.started ||
+                  selected.cleaner === c.id ||
+                  window.confirm(
+                    "Confirm the previous housekeeper has stopped work before handing off this task.",
+                  )) &&
+                run(
+                  "tasks/" + p.task + "/assignee?version=" + p.version,
+                  { cleaner: c.id },
+                  c.name + " assigned to room " + n,
+                  { room: r, task: selected.id, cleaner: c.id },
+                )
+              }
+            >
+              <i className={"avatar a" + c.id}>{initials(c.name)}</i>
+              {c.name}
+              <div className="space" />
+              <small>
+                {
+                  b.rooms
+                    .flatMap((room) => room.tasks)
+                    .filter((t) => t.cleaner === c.id).length
+                }{" "}
+                open
+              </small>
+              {r.tasks.find((v) => v.id === p.task)?.cleaner === c.id ? (
+                <Check />
+              ) : (
+                <ChevronRight />
+              )}
+            </button>
+          ))}
       </>
     );
   return (
@@ -624,7 +663,9 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
               run(
                 "rooms/" + n + "/arrival",
                 { arrival: !r.arrival, version: r.version },
-                "Room " + n + (r.arrival ? " · Arrival removed" : " · Arrival today"),
+                "Room " +
+                  n +
+                  (r.arrival ? " · Arrival removed" : " · Arrival today"),
                 { room: r, arrival: !r.arrival },
               )
             }
@@ -634,11 +675,13 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
             {r.arrival ? "On" : "Off"}
             <span className="track" aria-hidden="true" />
           </button>
-        ) : r.arrival && (
-          <span className="arrival">
-            <Clock3 />
-            Arrival today
-          </span>
+        ) : (
+          r.arrival && (
+            <span className="arrival">
+              <Clock3 />
+              Arrival today
+            </span>
+          )
         )}
       </div>
       {p.welcome && r.guestLink && (

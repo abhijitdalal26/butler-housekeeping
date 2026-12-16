@@ -183,6 +183,14 @@ class SubmissionLog(Base):
     )
 
 
+class InterpretationUsage(Base):
+    __tablename__ = "interpretation_usage"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, index=True
+    )
+
+
 class ChatUsage(Base):
     """Keep the public manager chat budget separate from guest requests."""
 

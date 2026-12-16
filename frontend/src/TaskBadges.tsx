@@ -10,6 +10,11 @@ import {
 import type { TaskOrigin } from "./model";
 
 const badges = {
+  standard: {
+    icon: Workflow,
+    label: "Standard request",
+    description: "A preset service matched the full request and created this task directly.",
+  },
   ai: {
     icon: Bot,
     label: "AI processed",
@@ -34,7 +39,7 @@ const badges = {
   reassigned: {
     icon: ArrowRightLeft,
     label: "Reassigned",
-    description: "A staff member switched the task to a different housekeeper.",
+    description: "The task moved to another housekeeper.",
   },
 } as const;
 

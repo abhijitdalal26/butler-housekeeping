@@ -6,12 +6,17 @@ import {
   Clock3,
   ConciergeBell,
   UsersRound,
+  Plus,
+  Search,
+  CheckCircle2,
+  ArrowUpRight,
 } from "lucide-react";
 import { api, role, Panel } from "./model";
 import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
 
 type Job = {
+  priority: boolean;
   version: number;
   id: number;
   room: number;
@@ -61,7 +66,11 @@ const elapsed = (start: string, now: number) =>
 
 export function Operations({
   openDesk,
+  active,
+  message,
 }: {
+  message: string;
+  active: boolean;
   openDesk: (room?: number, panel?: Panel) => void;
 }) {
   const personal = role === "cleaner";
@@ -80,6 +89,7 @@ export function Operations({
   const [floor, setFloor] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [quickRoom, setQuickRoom] = useState("");
   const [arrival, setArrival] = useState(false);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("All work");
@@ -88,11 +98,13 @@ export function Operations({
   const [limit, setLimit] = useState(6);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [now, setNow] = useState(Date.now());
-  const { data, refresh, failure, updated } =
-    useSnapshot<Summary>("operations");
+  const { data, refresh, failure, updated } = useSnapshot<Summary>(
+    active ? "operations" : null,
+  );
   const inventory = useSnapshot<Inventory>(
-    tab === "Rooms"
+    active && tab === "Rooms"
       ? "inventory?" +
           new URLSearchParams({
             floor: floor || "0",
@@ -107,6 +119,21 @@ export function Operations({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (message) setConfirmation(message);
+  }, [message]);
+  useEffect(() => {
+    if (!confirmation) return;
+    const id = setTimeout(() => setConfirmation(""), 4200);
+    return () => clearTimeout(id);
+  }, [confirmation]);
+  function resetRooms() {
+    setFloor("");
+    setQ("");
+    setPage(0);
+    setStatus("");
+    setArrival(false);
+  }
   async function change(path: string, body: unknown = {}) {
     setBusy(true);
     setError("");
@@ -114,6 +141,15 @@ export function Operations({
       await api(path, body);
       await refresh();
       setAssign(undefined);
+      const action = path.split("?")[0].split("/").pop();
+      const notices: Record<string, string> = {
+        duty: "Duty status updated",
+        assignee: "Assignment updated",
+        start: "Task started",
+        complete: "Task completed",
+        acknowledge: "Task accepted",
+      };
+      setConfirmation(notices[action ?? ""] ?? "Saved");
     } catch (e) {
       setError(String(e));
     } finally {
@@ -123,6 +159,8 @@ export function Operations({
   const people = data?.team ?? [];
   const jobs = data?.jobs ?? [];
   const onDuty = people.filter((p) => p.status === "On duty");
+  const needsHelp = (j: Job) =>
+    !j.owner || (!!j.started && !onDuty.some((p) => p.id === j.owner));
   const late = (j: Job) => Date.parse(j.due) <= now;
   const name = (id: number | null) =>
     people.find((p) => p.id === id)?.name ?? "Unassigned";
@@ -158,20 +196,37 @@ export function Operations({
       ),
     );
     return (
-      <div key={j.id} className="op-job">
+      <div
+        key={j.id}
+        className={
+          "op-job " + (late(j) ? "is-late" : needsHelp(j) ? "is-open" : "")
+        }
+      >
         <div>
-          <strong>
-            Room {j.room} · {j.label}
-          </strong>
+          {personal ? (
+            <strong>
+              Room {j.room} · {j.label}
+            </strong>
+          ) : (
+            <button
+              className="op-link"
+              onClick={() => openDesk(j.room, { type: "detail", room: j.room })}
+            >
+              Room {j.room} · {j.label} <ArrowUpRight />
+            </button>
+          )}
           <small>
+            {j.priority && "Priority · "}
             {personal ? "" : name(j.owner) + " · "}
-            {j.started
-              ? people.find((p) => p.id === j.owner)?.status !== "On duty"
-                ? "Handoff needed"
-                : "In progress"
-              : j.ack
-                ? "Accepted"
-                : "Awaiting acceptance"}
+            {!j.owner
+              ? "Needs coverage"
+              : j.started
+                ? people.find((p) => p.id === j.owner)?.status !== "On duty"
+                  ? "Handoff needed"
+                  : "In progress"
+                : j.ack
+                  ? "Accepted"
+                  : "Awaiting acceptance"}
           </small>
         </div>
         <div className={"op-time " + (late(j) ? "late" : "")}>
@@ -196,46 +251,79 @@ export function Operations({
         </div>
         {personal ? (
           <div className="op-actions">
-            {!j.ack && !j.started && (
+            {people[0]?.status !== "On duty" && !j.started ? (
               <button
                 disabled={busy}
-                onClick={() => change("tasks/" + j.id + "/acknowledge")}
+                onClick={() =>
+                  change("team/" + people[0].id + "/duty", {
+                    status: "On duty",
+                  })
+                }
               >
-                Accept
+                Start shift
               </button>
+            ) : (
+              <>
+                {!j.ack && !j.started && (
+                  <button
+                    disabled={busy}
+                    onClick={() => change("tasks/" + j.id + "/acknowledge")}
+                  >
+                    Accept
+                  </button>
+                )}
+                <button
+                  disabled={
+                    busy || (!j.started && jobs.some((job) => !!job.started))
+                  }
+                  onClick={() =>
+                    change(
+                      "tasks/" + j.id + (j.started ? "/complete" : "/start"),
+                    )
+                  }
+                >
+                  {j.started ? "Finish" : "Start"}
+                </button>
+              </>
             )}
-            <button
-              disabled={busy}
-              onClick={() =>
-                change("tasks/" + j.id + (j.started ? "/complete" : "/start"))
-              }
-            >
-              {j.started ? "Finish" : "Start"}
-            </button>
           </div>
         ) : assign === j.id ? (
-          <select
-            autoFocus
-            aria-label="New housekeeper"
-            defaultValue=""
-            disabled={busy}
-            onChange={(e) =>
-              change("tasks/" + j.id + "/assignee?version=" + j.version, {
-                cleaner: Number(e.target.value),
-              })
-            }
+          <div className="op-actions">
+            <select
+              autoFocus
+              aria-label="New housekeeper"
+              defaultValue=""
+              disabled={busy}
+              onChange={(e) =>
+                change("tasks/" + j.id + "/assignee?version=" + j.version, {
+                  cleaner: Number(e.target.value),
+                })
+              }
+            >
+              <option disabled value="">
+                Choose housekeeper
+              </option>
+              {onDuty
+                .filter((p) => p.id !== j.owner)
+                .sort((a, b) => a.jobs.length - b.jobs.length)
+                .map((p) => (
+                  <option value={p.id} key={p.id}>
+                    {p.name} · Floor {p.floor} · {p.jobs.length} tasks
+                  </option>
+                ))}
+            </select>
+            <button onClick={() => setAssign(undefined)}>Cancel</button>
+          </div>
+        ) : !onDuty.some((p) => p.id !== j.owner) ? (
+          <button
+            onClick={() => {
+              setTab("Team");
+              setRosterFilter("");
+              setStaffSearch("");
+            }}
           >
-            <option disabled value="">
-              Choose housekeeper
-            </option>
-            {onDuty
-              .filter((p) => p.id !== j.owner)
-              .map((p) => (
-                <option value={p.id} key={p.id}>
-                  {p.name} · {p.jobs.length} tasks
-                </option>
-              ))}
-          </select>
+            Update staffing
+          </button>
         ) : (
           <button
             onClick={() => {
@@ -250,7 +338,8 @@ export function Operations({
                 setAssign(j.id);
             }}
           >
-            {j.owner ? "Reassign" : "Assign"} <ChevronRight />
+            {j.started ? "Hand off" : j.owner ? "Reassign" : "Assign"}{" "}
+            <ChevronRight />
           </button>
         )}
       </div>
@@ -258,11 +347,14 @@ export function Operations({
   }
   const sorted = [...jobs].sort(
     (a, b) =>
-      Number(!!a.owner) - Number(!!b.owner) ||
+      Number(needsHelp(b)) - Number(needsHelp(a)) ||
+      Number(late(b)) - Number(late(a)) ||
+      Number(b.priority) - Number(a.priority) ||
       Date.parse(a.due) - Date.parse(b.due),
   );
   const filtered = sorted.filter(
-    (j) => filter === "All work" || (filter === "Overdue" ? late(j) : !j.owner),
+    (j) =>
+      filter === "All work" || (filter === "Overdue" ? late(j) : needsHelp(j)),
   );
   return (
     <div className="ops">
@@ -282,7 +374,12 @@ export function Operations({
             </button>
           )}
           <button onClick={() => openDesk()}>
-            More tools <ChevronRight />
+            {personal
+              ? "History & team"
+              : role === "manager"
+                ? "Reports & chat"
+                : "Room board"}{" "}
+            <ChevronRight />
           </button>
         </div>
       </header>
@@ -304,19 +401,67 @@ export function Operations({
                 : "Today’s operations"}
             </h1>
           </div>
-          <LastUpdated at={updated} />
+          <div className="op-tools">
+            <LastUpdated at={updated} />
+            {(role === "manager" || reception) && (
+              <button
+                className="primary"
+                onClick={() => openDesk(undefined, { type: "guest" })}
+              >
+                <Plus />
+                Log guest request
+              </button>
+            )}
+          </div>
         </div>
         <nav>
           {tabs.map((t) => (
             <button
               key={t}
               aria-current={t === tab ? "page" : undefined}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                if (t === "Rooms") resetRooms();
+                setTab(t);
+              }}
             >
               {t}
             </button>
           ))}
+          {!personal && tab !== "Rooms" && (
+            <form
+              className="op-find"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (quickRoom)
+                  openDesk(Number(quickRoom), {
+                    type: "detail",
+                    room: Number(quickRoom),
+                  });
+              }}
+            >
+              <Search />
+              <input
+                aria-label="Go to room"
+                placeholder="Room number"
+                inputMode="numeric"
+                pattern="[0-9]{3,4}"
+                value={quickRoom}
+                onChange={(e) =>
+                  setQuickRoom(
+                    e.target.value.replace(/[^0-9]/g, "").slice(0, 4),
+                  )
+                }
+              />
+              <button disabled={quickRoom.length < 3}>Open room</button>
+            </form>
+          )}
         </nav>
+        {confirmation && (
+          <div role="status" className="toast">
+            <CheckCircle2 />
+            {confirmation}
+          </div>
+        )}
         {(failure || error || (inventory.failure && tab === "Rooms")) && (
           <p role="alert">
             {error || failure || inventory.failure}{" "}
@@ -359,7 +504,7 @@ export function Operations({
                     ],
                     [
                       BellRing,
-                      jobs.filter((j) => !j.owner).length,
+                      jobs.filter(needsHelp).length,
                       "Need coverage",
                       () => setFilter("Need coverage"),
                     ],
@@ -390,81 +535,82 @@ export function Operations({
                   })}
                 </section>
                 <div className="op-filters">
-                  <button
-                    onClick={() => openDesk(undefined, { type: "guest" })}
-                  >
-                    Log guest request
-                  </button>
                   {data.reviews > 0 && (
                     <button
                       onClick={() => openDesk(undefined, { type: "queue" })}
                     >
-                      {data.reviews} requests to review
+                      Review {data.reviews}{" "}
+                      {data.reviews === 1 ? "request" : "requests"}
                     </button>
                   )}
                   {data.approvals > 0 && (
                     <button
                       onClick={() => openDesk(undefined, { type: "approvals" })}
                     >
-                      {data.approvals} awaiting decisions
+                      Decide on {data.approvals}{" "}
+                      {data.approvals === 1 ? "request" : "requests"}
                     </button>
                   )}
                 </div>
-                <section className="op-panel">
-                  <div className="op-title">
-                    <h2>Shift work queue</h2>
-                    <select
-                      aria-label="Filter work"
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                    >
-                      {["All work", "Overdue", "Need coverage"].map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
-                  {filtered.length ? (
-                    filtered.slice(0, limit).map(jobRow)
-                  ) : (
-                    <p>No tasks in this view.</p>
-                  )}
-                  {filtered.length > limit && (
-                    <button
-                      className="op-more"
-                      onClick={() => setLimit(limit + 10)}
-                    >
-                      Show more tasks ({filtered.length - limit})
-                    </button>
-                  )}
-                </section>
-                <section className="op-panel">
-                  <div className="op-title">
-                    <h2>Floor readiness</h2>
-                    <small>{data.total} rooms</small>
-                  </div>
-                  <div className="op-floors">
-                    {data.readiness?.map((f) => (
-                      <button
-                        key={f.floor}
-                        onClick={() => {
-                          setFloor(String(f.floor));
-                          setArrival(!!f.waiting);
-                          setStatus(f.waiting ? "dirty" : "");
-                          setPage(0);
-                          setQ("");
-                          setTab("Rooms");
-                        }}
+                <div className="op-overview">
+                  <section className="op-panel">
+                    <div className="op-title">
+                      <h2>
+                        Shift work queue <small>{filtered.length} tasks</small>
+                      </h2>
+                      <select
+                        aria-label="Filter work"
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
                       >
-                        <strong>Floor {f.floor}</strong>
-                        <small>
-                          {f.waiting
-                            ? f.waiting + " arrivals need cleaning"
-                            : "Arrivals ready"}
-                        </small>
+                        {["All work", "Overdue", "Need coverage"].map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {filtered.length ? (
+                      filtered.slice(0, limit).map(jobRow)
+                    ) : (
+                      <p>No tasks in this view.</p>
+                    )}
+                    {filtered.length > limit && (
+                      <button
+                        className="op-more"
+                        onClick={() => setLimit(limit + 10)}
+                      >
+                        Show more tasks ({filtered.length - limit})
                       </button>
-                    ))}
-                  </div>
-                </section>
+                    )}
+                  </section>
+                  <section className="op-panel">
+                    <div className="op-title">
+                      <h2>Floor readiness</h2>
+                      <small>{data.total} rooms</small>
+                    </div>
+                    <div className="op-floors">
+                      {data.readiness?.map((f) => (
+                        <button
+                          key={f.floor}
+                          onClick={() => {
+                            setFloor(String(f.floor));
+                            setArrival(!!f.waiting);
+                            setStatus(f.waiting ? "dirty" : "");
+                            setPage(0);
+                            setQ("");
+                            setTab("Rooms");
+                          }}
+                        >
+                          <strong>Floor {f.floor}</strong>
+                          <small>
+                            {f.waiting
+                              ? f.waiting + " to clean"
+                              : "Arrivals ready"}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                </div>
                 <section className="op-panel">
                   <h2>Recent handoffs</h2>
                   {data.changes.length ? (
@@ -609,6 +755,12 @@ export function Operations({
                     Arrivals today
                   </label>
                 </div>
+                {inventory.data?.total === 0 && (
+                  <p>
+                    No rooms match.{" "}
+                    <button onClick={resetRooms}>Clear filters</button>
+                  </p>
+                )}
                 {inventory.data?.rooms.map((r) => (
                   <button
                     className="op-room"
@@ -621,6 +773,7 @@ export function Operations({
                     <span>{r.category}</span>
                     <b>{r.status}</b>
                     {r.arrival && <small>Arrival today</small>}
+                    <span className="op-view">View room</span>
                     <ChevronRight />
                   </button>
                 ))}

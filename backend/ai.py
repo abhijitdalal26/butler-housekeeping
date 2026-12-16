@@ -49,6 +49,42 @@ SUPPLY = re.compile(
 )
 
 
+# Match the entire request. Never discard a time, condition or negation.
+STANDARD_ITEM = re.compile(
+    r"(?:(?:a|an|one|two|three|four|five|six|[1-9][0-9]?)\s+)?"
+    r"(?:(?:extra|more|clean|fresh|some)\s+)?"
+    r"(?:(?:bath |hand |face )?towels?|pillows?|blankets?|sheets?|soap|shampoo|"
+    r"slippers?|water(?: bottles?)?|bottles? of water|bottled water|toilet paper|toothbrush(?:es)?|toothpaste)",
+    re.IGNORECASE,
+)
+REQUEST_PREFIX = re.compile(
+    r"^(?:(?:please|kindly|can i (?:have|get)|could i (?:have|get)|i need|i would like|"
+    r"(?:could|can|would) you(?: please)? (?:send|bring|deliver)(?: me| us)?|"
+    r"(?:send|bring|deliver)(?: me| us)?)\s+)+",
+    re.IGNORECASE,
+)
+
+
+def standard_request(message: str) -> Result | None:
+    text = " ".join(message.split()).strip(" .!?")
+    text = re.sub(r",? (?:please|thanks|thank you)$", "", text, flags=re.IGNORECASE)
+    parts = re.split(
+        r"\s*(?:,\s*(?:and\s+)?|\s+and\s+|&|[.?!]\s+)\s*", text, flags=re.IGNORECASE
+    )
+    if not 1 <= len(parts) <= 8:
+        return None
+    tasks, notes = [], []
+    for part in parts:
+        item = REQUEST_PREFIX.sub("", part)
+        if STANDARD_ITEM.fullmatch(item):
+            tasks.append(item)
+        elif re.fullmatch(r"(?:please )?skip cleaning today", part, re.IGNORECASE):
+            notes.append(item)
+        else:
+            return None
+    return Result(tasks=tasks, notes=notes, review=False)
+
+
 def split_supplies(task):
     # Split only unqualified item lists. "Towels and pillows at 5" must stay together.
     parts = re.split(
@@ -60,13 +96,13 @@ def split_supplies(task):
 UNCLEAR_REFERENCE = re.compile(
     r"\b(?:the usual|as usual|(?:the )?same (?:as|again|thing)|"
     r"as (?:before|last time|yesterday)|like (?:last time|before|yesterday))\b",
-    re.I,
+    re.IGNORECASE,
 )
 TIMING = re.compile(
     r"\b(?:(?:at|by|after|before|until|around|from|between|in)\s+"
     r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|checkout)"
     r"|\d{1,2}(?::\d{2}|\s*[ap]\.?m)|later|tonight|tomorrow|this evening|this morning)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -75,7 +111,7 @@ HOUR = r"1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|tw
 VAGUE_HOUR = re.compile(
     rf"\b(?:at|by|after|before|until|around)\s+({HOUR})\b"
     r"(?!:\d{2}|\s*(?:[ap]\.?m\.?\b|in the (?:morning|evening|afternoon)))",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -90,8 +126,8 @@ def consistent(result, message):
             return False
         first = result.tasks[0]
         next_action = r",?\s+and\s+(?:please\s+)?(?:bring|send|deliver|clean)\b"
-        if not re.search(r"\d\s*(?:am|pm)$", first, re.I) or not re.search(
-            re.escape(first) + next_action, message, re.I
+        if not re.search(r"\d\s*(?:am|pm)$", first, re.IGNORECASE) or not re.search(
+            re.escape(first) + next_action, message, re.IGNORECASE
         ):
             return False
     if re.search(r"\broom\s*#?\s*\d+|\bor\b", message, re.IGNORECASE):

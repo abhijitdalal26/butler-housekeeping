@@ -173,6 +173,17 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     "time": update.at.astimezone(db.zone).strftime("%d %b · %H:%M"),
                 }
             )
+        awaiting = set(
+            s.scalars(
+                select(Task.source)
+                .join(Request, Request.id == Task.source)
+                .where(
+                    Request.stay == r.stay,
+                    Task.closed.is_(None),
+                    Task.cleaner.is_(None),
+                )
+            )
+        )
         work = {
             source: (total, done, started, finished)
             for source, total, done, started, finished in s.execute(
@@ -206,6 +217,8 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     if done
                     else "In progress"
                     if started
+                    else "Finding a housekeeper"
+                    if req.id in awaiting
                     else "Assigned"
                 )
             if case:
@@ -498,8 +511,12 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             **({"team": list(team.values())} if user.role == "cleaner" else {}),
             "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),
             "cleaners": [
-                {"id": c.id, "name": c.name}
-                for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
+                {"id": c.id, "name": c.name, "onDuty": status == "On duty"}
+                for c, status in s.execute(
+                    select(Cleaner, dispatch.Duty.status)
+                    .outerjoin(dispatch.Duty)
+                    .order_by(Cleaner.id)
+                )
                 if not user.cleaner or user.cleaner == c.id
             ],
             "reviews": reviews[::-1],
@@ -747,7 +764,7 @@ class Resolution(BaseModel):
     reason: str = Field(default="", max_length=500)
 
 
-def save(s, req, r, result, *, processed: Literal["ai", "staff"]):
+def save(s, req, r, result, *, processed: Literal["ai", "staff", "standard"]):
     for desc in result.tasks:
         s.add(
             Task(
@@ -806,11 +823,24 @@ def reserve_submission(s, id):
 
     if count(now() - timedelta(minutes=1)) >= 20:
         raise HTTPException(429, "Too many messages. Please retry in a minute.")
-    capped = count(now().replace(hour=0, minute=0, second=0, microsecond=0)) >= int(
-        os.getenv("AI_DAILY_LIMIT", "100")
-    )
     s.add(db.SubmissionLog(id=id))
-    return capped
+
+
+def reserve_interpretation(key):
+    with Session(db.engine) as s, s.begin():
+        s.execute(text("select pg_advisory_xact_lock(11281)"))
+        midnight = now().replace(hour=0, minute=0, second=0, microsecond=0)
+        used = s.scalar(
+            select(func.count())
+            .select_from(db.InterpretationUsage)
+            .where(db.InterpretationUsage.created >= midnight)
+        )
+        if used >= int(os.getenv("AI_DAILY_LIMIT", "100")) or s.get(
+            db.InterpretationUsage, key
+        ):
+            return False
+        s.add(db.InterpretationUsage(id=key))
+        return True
 
 
 def submit(
@@ -834,26 +864,26 @@ def submit(
         if r.status != "occupied":
             conflict("Choose an occupied room.")
 
-        capped = reserve_submission(s, id)
-        s.add(
-            Request(
-                id=id,
-                room=r.number,
-                stay=r.stay,
-                message=data.message,
-                status="processing",
-            )
+        reserve_submission(s, id)
+        request = Request(
+            id=id, room=r.number, stay=r.stay, message=data.message, status="processing"
         )
+        s.add(request)
         if stay:
             s.flush()
             s.add(db.GuestReceipt(source=id))
+        standard = ai.standard_request(data.message)
+        if standard:
+            s.flush()
+            save(s, request, r, standard, processed="standard")
+            return {"status": "done", "escalated": False}
     # Confirm only after commit. Retries above never enqueue the same work twice.
     if background is not None:
         background.add_task(
-            process_message, id, data.room, data.message, capped, ask_guest=True
+            process_message, id, data.room, data.message, ask_guest=True
         )
         return {"status": "processing"}
-    return process_message(id, data.room, data.message, capped, ask_guest=False)
+    return process_message(id, data.room, data.message, ask_guest=False)
 
 
 @app.post("/api/guest/{source}/reply", status_code=202)
@@ -883,7 +913,7 @@ def reply(
             return {"status": req.status, "escalated": bool(s.get(db.Escalation, id))}
         if req.status != "waiting":
             conflict("This question is closed.")
-        capped = reserve_submission(s, "reply:" + id)
+        reserve_submission(s, "reply:" + id)
         message = ai.clarified_message(req.message, data.message)
         context = {
             "original": req.message,
@@ -894,12 +924,12 @@ def reply(
         turn.replied = now()
         req.status = "processing"
     background.add_task(
-        process_message, id, number, message, capped, ask_guest=False, context=context
+        process_message, id, number, message, ask_guest=False, context=context
     )
     return {"status": "processing"}
 
 
-def process_message(id, number, message, capped, *, ask_guest, context=None):
+def process_message(id, number, message, *, ask_guest, context=None):
     # Never hold a database connection during network inference.
     routine, followup, approval = ai.route(message)
     if (
@@ -910,16 +940,18 @@ def process_message(id, number, message, capped, *, ask_guest, context=None):
     ):
         routine, followup = message, ""
     result, reason = None, ""
-    if routine:
-        result, reason = (
-            (None, "Daily AI limit reached.")
-            if capped
-            else ai.interpret(
+    standard = ai.standard_request(routine) if routine and not context else None
+    if standard:
+        result = standard
+    elif routine:
+        if reserve_interpretation(("reply:" if context else "") + id):
+            result, reason = ai.interpret(
                 routine,
                 ask_guest=ask_guest and not approval and not followup,
                 context=context,
             )
-        )
+        else:
+            reason = "Daily AI limit reached."
     with Session(db.engine) as s, s.begin():
         r = lock(s, number)
         req = s.get(Request, id, with_for_update=True)
@@ -936,7 +968,7 @@ def process_message(id, number, message, capped, *, ask_guest, context=None):
                 r.version += 1
             else:
                 if result:
-                    save(s, req, r, result, processed="ai")
+                    save(s, req, r, result, processed="standard" if standard else "ai")
                 else:
                     r.version += 1
                 req.status = "review" if followup or reason else "done"
@@ -1200,6 +1232,21 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
         }
 
     snapshot = board(user)
+    if query.topic == "workload":
+        with Session(db.engine) as s:
+            working = set(
+                s.scalars(
+                    select(dispatch.Duty.cleaner).where(
+                        dispatch.Duty.status == "On duty"
+                    )
+                )
+            )
+        snapshot["cleaners"] = [c for c in snapshot["cleaners"] if c["id"] in working]
+        if not working:
+            return {
+                "answer": "Nobody is on duty. Open Team to update coverage.",
+                "time": now().strftime("%H:%M"),
+            }
     jobs = []
     if query.topic == "completed":
         day = snapshot["date"] - timedelta(days=int(query.yesterday))
@@ -1280,6 +1327,11 @@ def operations(
             }
             for c, d in people
         }
+        priority = set(
+            s.scalars(
+                select(db.CleaningPriority.task).join(Task).where(Task.closed.is_(None))
+            )
+        )
         jobs = []
         for task, clock, started, version in s.execute(
             select(Task, dispatch.Ticket, db.WorkStarted.at, Room.version)
@@ -1294,10 +1346,13 @@ def operations(
             job = {
                 "id": task.id,
                 "room": task.room,
-                "label": team_label(task),
+                "label": task.description
+                if user.role != "reception"
+                else team_label(task),
                 "owner": task.cleaner,
                 "started": started,
                 "version": version,
+                "priority": task.id in priority,
                 "opened": clock.opened if clock else None,
                 "due": clock.due if clock else None,
                 "ack": bool(clock and clock.acknowledged),
