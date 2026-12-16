@@ -153,7 +153,7 @@ export function GuestLinks({
           <div key={path}>
             {r.guestName && <strong className="stay-name">{greeting}</strong>}
             <div className="linkrow">
-              <a href={path}>
+              <a href={path} target="_blank" rel="noopener noreferrer">
                 Room {r.number}
                 <ArrowUpRight />
               </a>

@@ -29,7 +29,7 @@ import { JobHistory } from "./history";
 
 export function Back() {
   return role !== "manager" && role !== "guest" ? (
-    <a className="back" href="/">
+    <a className="back" target="_blank" rel="noopener" href="/">
       <ArrowLeft /> Manager
     </a>
   ) : null;
@@ -61,19 +61,23 @@ export function Workspaces({ choose }: { choose: () => void }) {
   ];
   return (
     <div className="switchboard" aria-label="Explore workspaces">
-      {links.map(([name, label, url], i) => (
-        <button
-          key={name}
-          onClick={() => (url ? location.assign(url) : choose())}
-        >
-          <span className={"art art" + i} aria-hidden="true" />
-          <span>
-            {name}
-            <small>{label}</small>
-          </span>
-          <ArrowUpRight />
-        </button>
-      ))}
+      {links.map(([name, label, url], i) => {
+        const content = (
+          <>
+            <span className={"art art" + i} aria-hidden="true" />
+            <span>
+              {name}
+              <small>{label}</small>
+            </span>
+            <ArrowUpRight />
+          </>
+        );
+        return url ? (
+          <a key={name} href={url} target="_blank" rel="noopener">{content}</a>
+        ) : (
+          <button key={name} onClick={choose}>{content}</button>
+        );
+      })}
     </div>
   );
 }
@@ -129,7 +133,7 @@ export function Picker({ children }: { children: React.ReactNode }) {
         )}
         <div className="profiles">
           {people ? people.map((c) => (
-            <a key={c.id} className="profile" href={cleanerPath(c, people)}>
+            <a key={c.id} className="profile" target="_blank" rel="noopener" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
               <span>
                 {c.name}
@@ -220,7 +224,7 @@ export function Tasks({
     );
   return (
     <div className="narrow shift">
-      <a className="back" href="/housekeeping">
+      <a className="back" target="_blank" rel="noopener" href="/housekeeping">
         <ArrowLeft />
         Change profile
       </a>

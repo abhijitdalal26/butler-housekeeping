@@ -99,6 +99,14 @@ The [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two
 
 Chat has a separate shared limit of 10 questions per minute and 100 per hotel day by default. Set `CHAT_DAILY_LIMIT` on the backend to change the daily allowance. Provider quotas still apply across both AI features.
 
+### Interview demo tabs
+
+In Chrome on Windows, **Ctrl+click** each link to open it in a background tab.
+
+- **Staff workspaces** | [Manager](https://butlerboard.vercel.app/) | [Supervisor](https://butlerboard.vercel.app/supervisor) | [Housekeeping team](https://butlerboard.vercel.app/housekeeping) | [Reception](https://butlerboard.vercel.app/reception)
+- **Housekeeper profiles** | [Maya Patel](https://butlerboard.vercel.app/housekeeping/maya) | [Noah Davis](https://butlerboard.vercel.app/housekeeping/noah) | [Elena Rossi](https://butlerboard.vercel.app/housekeeping/elena) | [Sam Lee](https://butlerboard.vercel.app/housekeeping/sam)
+- **Guest preview** | From Manager, choose **Roles**, then **Guest**, and open an occupied room's current stay link.
+
 ### Who uses each view
 
 | Workspace | What needs attention | Everyday actions |
