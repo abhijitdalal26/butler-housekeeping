@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from sqlalchemy import String, func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from . import ai, db, dispatch, manager
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
@@ -382,6 +382,7 @@ def board(
         if user.role == "manager":
             for task, cleaner in s.execute(
                 select(Task, Cleaner.name)
+                .options(joinedload(Task.origin))
                 .join(db.JobCompletion, db.JobCompletion.task == Task.id)
                 .join(Request, Task.source == Request.id)
                 .join(Room, Room.number == Task.room)
@@ -404,13 +405,6 @@ def board(
                         ),
                     }
                 )
-        started = dict(
-            s.execute(
-                select(db.WorkStarted.task, db.WorkStarted.at)
-                .join(Task)
-                .where(scoped(Task.room), Task.closed == None)
-            ).all()
-        )
         dispatched = {}
         team = {}
         if user.role == "cleaner":
@@ -418,8 +412,10 @@ def board(
                 c.id: {"id": c.id, "name": c.name, "jobs": []}
                 for c in s.scalars(select(Cleaner).order_by(Cleaner.id))
             }
-        for t, priority in s.execute(
-            select(Task, db.CleaningPriority.task)
+        for t, priority, started_at in s.execute(
+            select(Task, db.CleaningPriority.task, db.WorkStarted.at)
+            .options(joinedload(Task.origin))
+            .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
             .outerjoin(db.CleaningPriority)
             .where(scoped(Task.room), Task.closed.is_(None))
             .order_by(Task.id)
@@ -427,14 +423,14 @@ def board(
             if t.source:
                 dispatched.setdefault(t.source, []).append(t.description)
             if user.role == "cleaner":
-                add_team_job(team, t, priority, t.id in started)
+                add_team_job(team, t, priority, started_at is not None)
             rooms[t.room]["tasks"].append(
                 {
                     "id": t.id,
                     "kind": t.kind,
                     "description": t.description,
                     "cleaner": t.cleaner,
-                    "started": started.get(t.id),
+                    "started": started_at,
                     "priority": priority is not None,
                     **task_origin(t, user),
                 }
@@ -456,6 +452,7 @@ def board(
         if user.role != "cleaner":
             for case, req, stay in s.execute(
                 select(db.Escalation, Request, Room.stay)
+                .options(joinedload(Request.clarification))
                 .join_from(db.Escalation, Request)
                 .join_from(Request, Room)
                 .where(
@@ -481,6 +478,7 @@ def board(
                     )
         for req, stay in s.execute(
             select(Request, Room.stay)
+            .options(joinedload(Request.clarification))
             .join(Room)
             .where(
                 scoped(Request.room),
@@ -1131,7 +1129,29 @@ def booking(data: Booking):
         return {"status": r.status}
 
 
-def request_records(room: int | None = None, day: date | None = None):
+RequestState = Literal[
+    "",
+    "Unresolved",
+    "Needs review",
+    "Awaiting guest",
+    "Awaiting approval",
+    "Processing",
+    "In progress",
+    "Pending work",
+    "Resolved",
+]
+RequestSource = Literal["", "Guest link", "Staff", "Demo"]
+
+
+def request_records(
+    room: int | None = None,
+    day: date | None = None,
+    *,
+    status: RequestState = "",
+    source: RequestSource = "",
+    q: str = "",
+    page: int | None = None,
+):
     # One row per message, even when it generated several tasks.
     work = (
         select(
@@ -1142,23 +1162,54 @@ def request_records(room: int | None = None, day: date | None = None):
         .group_by(Task.source)
         .subquery()
     )
+    receipt = db.GuestReceipt.source
+    logged = db.SubmissionLog.id
+    cutoff = now() - timedelta(minutes=1)
+    stalled = (Request.status == "processing") & (
+        func.coalesce(db.Clarification.replied, Request.created) < cutoff
+    )
+    states = {
+        "Needs review": (Request.status == "review") | stalled,
+        "Awaiting guest": Request.status == "waiting",
+        "Processing": (Request.status == "processing") & ~stalled,
+        "Awaiting approval": db.Escalation.source.is_not(None)
+        & db.Escalation.decision.is_(None),
+        "In progress": work.c.started.is_(True),
+        "Pending work": work.c.started.is_(False),
+    }
+    sources = {
+        "Guest link": receipt.is_not(None),
+        "Staff": receipt.is_(None) & logged.is_not(None),
+        "Demo": receipt.is_(None) & logged.is_(None),
+    }
     stmt = (
-        select(
-            Request,
-            Room.stay,
-            db.GuestReceipt.source,
-            db.SubmissionLog.id,
-            db.Escalation,
-            work.c.started,
-        )
+        select(Request, Room.stay, receipt, logged, db.Escalation, *states.values())
         .join(Room, Room.number == Request.room)
-        .outerjoin(db.GuestReceipt, db.GuestReceipt.source == Request.id)
-        .outerjoin(db.SubmissionLog, db.SubmissionLog.id == Request.id)
+        .outerjoin(db.Clarification, db.Clarification.source == Request.id)
+        .options(contains_eager(Request.clarification))
+        .outerjoin(db.GuestReceipt, receipt == Request.id)
+        .outerjoin(db.SubmissionLog, logged == Request.id)
         .outerjoin(db.Escalation, db.Escalation.source == Request.id)
         .outerjoin(work, work.c.source == Request.id)
         .where(Request.stay.is_not(None))
         .order_by(Request.created.desc(), Request.id)
     )
+    if source:
+        stmt = stmt.where(sources[source])
+    if status in ("Unresolved", "Resolved"):
+        from sqlalchemy import or_
+
+        pending = or_(*states.values())
+        stmt = stmt.where(pending if status == "Unresolved" else ~pending)
+    elif status:
+        stmt = stmt.where(states[status])
+    if q.strip():
+        stmt = stmt.where(
+            Request.message.icontains(q.strip(), autoescape=True)
+            | db.Clarification.reply.icontains(q.strip(), autoescape=True)
+        )
+    if page is not None:
+        stmt = stmt.offset(page * 20).limit(21)
     if room is not None:
         stmt = stmt.where(Request.room == room)
     if day:
@@ -1167,18 +1218,8 @@ def request_records(room: int | None = None, day: date | None = None):
             Request.created >= start, Request.created < start + timedelta(days=1)
         )
     with Session(db.engine) as s:
-        for req, stay, guest, logged, case, started in s.execute(stmt):
-            states = []
-            if req.status == "review" or expired(req):
-                states.append("Needs review")
-            elif req.status == "waiting":
-                states.append("Awaiting guest")
-            elif req.status == "processing":
-                states.append("Processing")
-            if case and not case.decision:
-                states.append("Awaiting approval")
-            if started is not None:
-                states.append("In progress" if started else "Pending work")
+        for req, stay, guest, submission, case, *flags in s.execute(stmt):
+            labels = [name for name, match in zip(states, flags, strict=True) if match]
             yield {
                 "id": req.id,
                 "room": req.room,
@@ -1187,8 +1228,8 @@ def request_records(room: int | None = None, day: date | None = None):
                 "question": req.clarification.question if req.clarification else None,
                 "reply": req.clarification.reply if req.clarification else None,
                 "received": req.created.astimezone(db.zone).strftime("%Y-%m-%d %H:%M"),
-                "source": "Guest link" if guest else "Staff" if logged else "Demo",
-                "states": states or ["Resolved"],
+                "source": "Guest link" if guest else "Staff" if submission else "Demo",
+                "states": labels or ["Resolved"],
                 "outcome": f"{case.decision} - {case.outcome}"
                 if case and case.decision
                 else "",
@@ -1196,8 +1237,18 @@ def request_records(room: int | None = None, day: date | None = None):
 
 
 @app.get("/api/manager/requests", dependencies=[allow()])
-def request_history(room: int | None = None, day: date | None = None):
-    return {"requests": list(request_records(room, day)), "timezone": str(db.zone)}
+def request_history(
+    room: int | None = None,
+    day: date | None = None,
+    page: Annotated[int, Query(ge=0, le=100000)] = 0,
+    status: RequestState = "",
+    source: RequestSource = "",
+    q: Annotated[str, Query(max_length=100)] = "",
+):
+    rows = list(
+        request_records(room, day, status=status, source=source, q=q, page=page)
+    )
+    return {"requests": rows[:20], "hasMore": len(rows) > 20, "timezone": str(db.zone)}
 
 
 class CleaningTarget(BaseModel, extra="forbid", strict=True):
@@ -1543,6 +1594,7 @@ def operations(
             if user.role in ("manager", "supervisor")
             else 0,
             "completed": completed,
+            "date": today,
             "incoming": incoming,
             "readiness": [by_floor[f] for f in floors],
             "statuses": statuses,

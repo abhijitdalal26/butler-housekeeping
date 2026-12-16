@@ -160,7 +160,16 @@ export const stay: string =
 if (role === "guest") {
   history.replaceState(stay ? { stay } : null, "", location.pathname);
 } else if (role !== "cleaner" && role !== "explanation") {
-  history.replaceState(null, "", role === "manager" ? "/" : "/" + role);
+  const tab = new URLSearchParams(location.search).get("tab");
+  const path = role === "manager" ? "/" : "/" + role;
+  history.replaceState(
+    null,
+    "",
+    path +
+      (tab && /^(overview|activity|requests|rooms|team|reports|history)$/.test(tab)
+        ? "?tab=" + tab
+        : ""),
+  );
 }
 
 type Cleaner = Board["cleaners"][number];
@@ -199,7 +208,11 @@ export function selectCleaner(team: Cleaner[]) {
 export const desk = role === "reception";
 export const supervisor = role === "supervisor";
 let workspace: Promise<string> | undefined;
-export async function api(path: string, body?: unknown): Promise<any> {
+export async function api(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<any> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -232,7 +245,9 @@ export async function api(path: string, body?: unknown): Promise<any> {
           : "POST",
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(26000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
+      : AbortSignal.timeout(26000),
   });
   const data = await res.json();
   if (res.status === 403) workspace = undefined;
@@ -250,9 +265,16 @@ export const initials = (name: string) =>
     .map((w) => w[0])
     .join("");
 
-export const employeeNumber = (id: number) => "HK-" + String(id).padStart(3,"0");
-export function matchesEmployee(p: {id:number; name:string}, input:string) {
+export const employeeNumber = (id: number) =>
+  "HK-" + String(id).padStart(3, "0");
+export function matchesEmployee(
+  p: { id: number; name: string },
+  input: string,
+) {
   const q = input.trim().toLowerCase();
-  if (/^(hk-?)?\d+$/.test(q)) return p.id === Number(q.replace(/^hk-?/,""));
-  return p.name.toLowerCase().includes(q) || employeeNumber(p.id).toLowerCase().includes(q);
+  if (/^(hk-?)?\d+$/.test(q)) return p.id === Number(q.replace(/^hk-?/, ""));
+  return (
+    p.name.toLowerCase().includes(q) ||
+    employeeNumber(p.id).toLowerCase().includes(q)
+  );
 }

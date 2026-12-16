@@ -1,8 +1,12 @@
-import { useState, useEffect } from "react";
-import { api, Board } from "./model";
+import { useState } from "react";
+import type { Panel } from "./model";
+import { useSnapshot, useDebouncedSearch, LastUpdated } from "./sync";
+import { ChevronRight, RefreshCw } from "lucide-react";
+import "./requests.css";
 
 type Records = {
   timezone: string;
+  hasMore: boolean;
   requests: {
     id: string;
     room: number;
@@ -17,71 +21,117 @@ type Records = {
   }[];
 };
 
-export function RequestHistory({ board }: { board: Board }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="loads" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Guest request history</summary>
-      {open && <RequestList board={board} />}
-    </details>
-  );
-}
-
-function RequestList({ board }: { board: Board }) {
+export function RequestList({
+  today,
+  active = true,
+  openDesk,
+  revision = 0,
+}: {
+  today?: string;
+  active?: boolean;
+  openDesk?: (room: number | undefined, panel: Panel) => void;
+  revision?: number;
+}) {
+  const [more, setMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
+  const query = useDebouncedSearch(search.trim());
   const [room, setRoom] = useState("");
+  const roomQuery = useDebouncedSearch(room);
   const [day, setDay] = useState("");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
-  const [result, setResult] = useState<{ path: string; data: Records }>();
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({
+    page: String(page),
+    q: query,
+    status,
+    source,
+  });
   if (room) params.set("room", room);
   if (day) params.set("day", day);
   const path = "manager/requests?" + params;
-  const data = result?.path === path ? result.data : undefined;
-  useEffect(() => {
-    let current = true;
-    api(path)
-      .then((data) => {
-        if (current) {
-          setResult({ path, data });
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (current) setFailed(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [path, board, retry]);
-  const rows = data?.requests.filter(
-    (r) =>
-      (!source || r.source === source) &&
-      (!status ||
-        (status === "Unresolved"
-          ? !r.states.includes("Resolved")
-          : r.states.includes(status))),
+  const snapshot = useSnapshot<Records>(
+    active && roomQuery === room && query === search.trim() ? path : null,
+    revision,
   );
+  const data =
+    snapshot.loadedPath === path && query === search.trim()
+      ? snapshot.data
+      : undefined;
+  const rows = data?.requests;
+  function reset() {
+    setSearch("");
+    setRoom("");
+    setDay("");
+    setStatus("");
+    setSource("");
+    setPage(0);
+  }
   return (
-    <div className="job-history requests">
-      <div className="job-filters">
+    <section className="requests op-panel">
+      <div className="op-title">
+        <h2>Guest requests</h2>
+        <div className="inbox-refresh">
+          <LastUpdated at={snapshot.updated} />
+          <button
+            aria-label="Refresh requests"
+            onClick={() => snapshot.refresh()}
+          >
+            <RefreshCw />
+          </button>
+        </div>
+      </div>
+      <div className="request-shortcuts">
+        <button
+          aria-pressed={status === "Unresolved"}
+          onClick={() => {
+            setStatus(status === "Unresolved" ? "" : "Unresolved");
+            setPage(0);
+          }}
+        >
+          Unresolved only
+        </button>
+        <button
+          className="extra-filters"
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+        >
+          {more ? "Hide filters" : "More filters"}
+          {!more &&
+          (day || room || source || (status && status !== "Unresolved"))
+            ? " · On"
+            : ""}
+        </button>
+      </div>
+      <div className="job-filters" data-more={more} onChange={() => setPage(0)}>
+        <label>
+          Search messages
+          <input
+            type="search"
+            maxLength={100}
+            placeholder="Towels, water…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
         <label>
           Room
-          <select value={room} onChange={(e) => setRoom(e.target.value)}>
-            <option value="">All rooms</option>
-            {board.rooms.map((r) => (
-              <option key={r.number}>{r.number}</option>
-            ))}
-          </select>
+          <input
+            type="search"
+            inputMode="numeric"
+            placeholder="All rooms"
+            value={room}
+            onChange={(e) =>
+              setRoom(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))
+            }
+          />
         </label>
         <label>
           Received on
           <input
             type="date"
             value={day}
-            max={board.date}
+            max={today}
             onChange={(e) => setDay(e.target.value)}
           />
         </label>
@@ -99,7 +149,9 @@ function RequestList({ board }: { board: Board }) {
               "In progress",
               "Resolved",
             ].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {s === "Pending work" ? "Waiting to start" : s}
+              </option>
             ))}
           </select>
         </label>
@@ -112,53 +164,107 @@ function RequestList({ board }: { board: Board }) {
             ))}
           </select>
         </label>
-        {(room || day || status || source) && (
-          <button
-            className="action"
-            onClick={() => {
-              setRoom("");
-              setDay("");
-              setStatus("");
-              setSource("");
-            }}
-          >
+        {(room || day || status || source || search) && (
+          <button className="action" onClick={reset}>
             Clear filters
           </button>
         )}
       </div>
-      {failed && (
+      {snapshot.failure && (
         <p role="alert">
           Could not refresh requests.{" "}
-          <button className="action" onClick={() => setRetry((n) => n + 1)}>
+          <button className="action" onClick={() => snapshot.refresh()}>
             Retry
           </button>
         </p>
       )}
       {rows ? (
         <>
-          <p role="status">
-            {rows.length} {rows.length === 1 ? "request" : "requests"} ·{" "}
-            {data?.timezone}
-          </p>
+          <div className="inbox-pager">
+            <small role="status">
+              {rows.length
+                ? page * 20 +
+                  1 +
+                  "–" +
+                  (page * 20 + rows.length) +
+                  " · Newest first · " +
+                  data?.timezone
+                : "No matching requests"}
+            </small>
+            {(page > 0 || data?.hasMore) && (
+              <>
+                <button disabled={!page} onClick={() => setPage(page - 1)}>
+                  Previous
+                </button>
+                <button
+                  disabled={!data?.hasMore}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </button>
+              </>
+            )}
+          </div>
           {rows.map((r) => (
             <article className="job-record" key={r.id}>
-              <strong>
-                Room {r.room} · {r.states.join(" · ")}
-              </strong>
-              <span>
-                {r.received} · {r.source} ·{" "}
-                {r.current ? "Current stay" : "Past stay"}
-              </span>
-              <div style={{ whiteSpace: "pre-wrap" }}>{r.message}</div>
-              {r.question && <span>Butler · {r.question}</span>}
-              {r.reply && <div>Guest · {r.reply}</div>}
-              {r.outcome && <span>{r.outcome}</span>}
+              <div>
+                <strong
+                  data-attention={
+                    r.states.includes("Needs review") ||
+                    r.states.includes("Awaiting approval")
+                  }
+                >
+                  Room {r.room} ·{" "}
+                  {r.states
+                    .map((s) => (s === "Pending work" ? "Waiting to start" : s))
+                    .join(" · ")}
+                </strong>
+                <span>
+                  {r.received} · {r.source} ·{" "}
+                  {r.current ? "Current stay" : "Past stay"}
+                </span>
+                <div style={{ whiteSpace: "pre-wrap" }}>{r.message}</div>
+                {r.question && <span>Butler · {r.question}</span>}
+                {r.reply && <div>Guest · {r.reply}</div>}
+                {r.outcome && <span>{r.outcome}</span>}
+              </div>
+              {openDesk &&
+                (r.states.includes("Needs review") ? (
+                  <button
+                    className="action"
+                    onClick={() =>
+                      openDesk(r.room, { type: "review", id: r.id })
+                    }
+                  >
+                    Review <ChevronRight />
+                  </button>
+                ) : r.states.includes("Awaiting approval") ? (
+                  <button
+                    className="action"
+                    onClick={() =>
+                      openDesk(r.room, { type: "approvals", id: r.id })
+                    }
+                  >
+                    Decide <ChevronRight />
+                  </button>
+                ) : (
+                  r.current && (
+                    <button
+                      className="action"
+                      onClick={() =>
+                        openDesk(r.room, { type: "detail", room: r.room })
+                      }
+                    >
+                      Open room <ChevronRight />
+                    </button>
+                  )
+                ))}
             </article>
           ))}
         </>
       ) : (
-        !failed && <p role="status">Loading requests…</p>
+        !snapshot.failure && <p role="status">Loading requests…</p>
       )}
-    </div>
+    </section>
   );
 }

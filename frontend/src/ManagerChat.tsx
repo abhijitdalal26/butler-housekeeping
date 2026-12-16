@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Send, X } from "lucide-react";
-import { api, type Board } from "./model";
+import { api } from "./model";
 import "./chat.css";
 
 type Target = { room: number; task: number; version: number };
@@ -20,38 +20,50 @@ const examples = [
 ];
 
 export function ManagerChat({
-  board,
+  jobs,
   refresh,
 }: {
-  board?: Board;
+  jobs?: {
+    id: number;
+    room: number;
+    turnover: boolean;
+    version: number;
+    priority: boolean;
+    started: string | null;
+  }[];
   refresh: () => Promise<void>;
 }) {
   function available(target: Target) {
-    const room = board?.rooms.find((r) => r.number === target.room);
-    return (
-      room?.status === "dirty" &&
-      room.version === target.version &&
-      room.tasks.some(
-        (t) =>
-          t.id === target.task &&
-          t.kind === "turnover" &&
-          !t.priority &&
-          !t.started,
-      )
+    return jobs?.some(
+      (j) =>
+        j.room === target.room &&
+        j.id === target.task &&
+        j.version === target.version &&
+        j.turnover &&
+        !j.priority &&
+        !j.started,
     );
   }
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    const box = list.current;
+    if (!box) return;
+    const last = box.lastElementChild;
+    if (last && turns.length)
+      box.scrollTop +=
+        last.getBoundingClientRect().top - box.getBoundingClientRect().top - 14;
+    else box.scrollTop = 0;
   }, [turns]);
   async function ask(value: string) {
     const question = value.trim();
     if (!question || busy) return;
     setText("");
+    setShowAll(false);
     setBusy(true);
     const previous = turns
       .filter((t) => t.answer)
@@ -144,7 +156,7 @@ export function ManagerChat({
         <div className="conversation">
           <div className="chat-heading">
             <Sparkles />
-            <h2 id="chat-heading">Ask Butler</h2>
+            <h2 id="chat-heading">Ask Butler AI</h2>
             {turns.length > 0 && (
               <button
                 disabled={busy}
@@ -203,22 +215,36 @@ export function ManagerChat({
                     </div>
                   ) : (
                     <div className="reply">
-                      {turn.answer ?? "Checking the board…"}
+                      {turn.answer ?? "Checking hotel records…"}
                       {!!actions.length && (
                         <div className="clean-actions">
                           <p>
-                            Move pending cleaning to the top of each housekeeper’s
-                            list.
+                            Move pending cleaning to the top of each
+                            housekeeper’s list.
                           </p>
-                          {actions.map((target) => (
+                          {(showAll ? actions : actions.slice(0, 3)).map(
+                            (target) => (
+                              <button
+                                key={target.task}
+                                disabled={busy}
+                                onClick={() => dispatch(turn, [target])}
+                              >
+                                Clean {target.room} next
+                              </button>
+                            ),
+                          )}
+                          {actions.length > 3 && (
                             <button
-                              key={target.task}
-                              disabled={busy}
-                              onClick={() => dispatch(turn, [target])}
+                              aria-expanded={showAll}
+                              onClick={() => setShowAll(!showAll)}
                             >
-                              Clean {target.room} next
+                              {showAll
+                                ? "Show fewer rooms"
+                                : "Show " +
+                                  (actions.length - 3) +
+                                  " more rooms"}
                             </button>
-                          ))}
+                          )}
                           {actions.length > 1 && (
                             <button
                               className="bulk"
@@ -251,7 +277,7 @@ export function ManagerChat({
             >
               <input
                 aria-label="Ask a housekeeping question"
-                placeholder="Ask about the board…"
+                placeholder="Ask about rooms or staff…"
                 maxLength={400}
                 autoComplete="off"
                 value={text}
@@ -265,7 +291,8 @@ export function ManagerChat({
               </button>
             </form>
             <small>
-              Questions go to the AI provider. Use fictional details only.
+              Custom questions may go to an AI provider. Use fictional details
+              only.
             </small>
           </div>
         </div>

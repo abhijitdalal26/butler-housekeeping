@@ -1,0 +1,222 @@
+.requests .job-filters {
+  display: grid;
+  grid-template-columns: 1.5fr 0.8fr 1fr 1fr 1fr auto;
+  align-items: end;
+}
+.requests .job-filters label {
+  font-size: 13px;
+  max-width: none;
+}
+.requests .job-filters select,
+.requests .job-filters input {
+  font-size: 15px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.requests .job-record {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.requests .job-record > div {
+  display: grid;
+  gap: 6px;
+}
+.requests .job-record strong {
+  color: #154b3a;
+}
+.requests .action,
+.inbox-pager button {
+  background: #e8f2ec;
+  color: #194936;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+.inbox-pager,
+.inbox-refresh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inbox-pager {
+  margin: 14px 0;
+}
+.inbox-pager small {
+  margin-right: auto;
+}
+.inbox-refresh button {
+  width: 36px;
+  height: 36px;
+}
+@media (max-width: 1060px) {
+  .requests .job-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ops nav {
+    flex-wrap: wrap;
+  }
+  .ops nav > button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 680px) {
+  .requests .job-filters {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .requests .job-filters label:first-child {
+    grid-column: 1/-1;
+  }
+  .requests .job-record {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .requests .job-filters select,
+  .requests .job-filters input {
+    font-size: 14px;
+  }
+  .ops nav[aria-label="Operations"] > button {
+    font-size: clamp(11px, 3.4vw, 14px);
+    padding-inline: 1px;
+    gap: 0;
+  }
+  .ops nav[aria-label="Operations"] {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .inbox-pager {
+    flex-wrap: wrap;
+  }
+}
+
+.requests .job-record,
+.report-panel .job-record {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  margin: 0;
+  box-shadow: none;
+  padding: 16px 0;
+}
+.requests .job-record strong[data-attention="true"] {
+  color: #9d421f;
+}
+.ops .report-panel .job-history {
+  max-height: none;
+  overflow: visible;
+}
+.ops .report-panel .job-filters select {
+  width: 100%;
+}
+.ops footer {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+.ops nav[aria-label="Operations"] {
+  flex-wrap: wrap;
+}
+@media (max-width: 1150px) {
+  .ops nav[aria-label="Operations"] > button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 940px) {
+  .ops nav[aria-label="Operations"] > .op-find {
+    width: 100%;
+  }
+  .op-find input {
+    flex: 1;
+  }
+}
+@media (max-width: 750px) {
+  .ops nav[aria-label="Operations"] > button {
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+  .ops nav[aria-label="Operations"] > button svg {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .ops nav[aria-label="Operations"]:has(> button:nth-of-type(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+  .ops nav[aria-label="Operations"] > .op-find {
+    grid-column: 1/-1;
+  }
+  .ops nav[aria-label="Operations"] button[aria-current] {
+    background: #e6f1eb;
+    border-radius: 6px 6px 0 0;
+  }
+  .ops .bar .ask-ai {
+    color: white;
+    background: #174638;
+    padding: 8px 12px;
+  }
+}
+
+.ops .requests .op-caption,
+.ops .report-panel .op-caption {
+  color: #52635c;
+  font-size: 14px;
+  margin: 4px 0 10px;
+  line-height: 1.5;
+}
+.ops .manager-chat .reply small {
+  margin-top: 9px;
+}
+.ops .manager-chat .chat-heading h2 {
+  font: 600 24px var(--serif);
+  margin: 0 auto 0 0;
+}
+.ops .bar .manager-chat button {
+  white-space: normal;
+}
+.ops .manager-chat .prompts button {
+  display: flex;
+}
+
+.request-shortcuts {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.request-shortcuts button {
+  border: 1px solid #d0ded7;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--ink);
+}
+.request-shortcuts button[aria-pressed="true"] {
+  background: #174638;
+  color: white;
+}
+.request-shortcuts .extra-filters {
+  display: none;
+}
+@media (max-width: 680px) {
+  .request-shortcuts .extra-filters {
+    display: inline-flex;
+  }
+  .requests .job-filters[data-more="false"] label:not(:first-child) {
+    display: none;
+  }
+  .requests .job-filters {
+    margin: 10px 0;
+  }
+  .requests .op-title {
+    gap: 0;
+  }
+  .requests .op-title .inbox-refresh {
+    gap: 5px;
+  }
+  .requests .last-updated {
+    margin: 0;
+  }
+}

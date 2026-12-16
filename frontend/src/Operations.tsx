@@ -1,3 +1,6 @@
+import { ManagerChat } from "./ManagerChat";
+import { JobHistory } from "./history";
+import { RequestList } from "./RequestHistory";
 import { Panels } from "./forms";
 import { ShiftChart } from "./ShiftCharts";
 import { useEffect, useState } from "react";
@@ -23,7 +26,7 @@ import {
   employeeNumber,
   matchesEmployee,
 } from "./model";
-import { LastUpdated, useSnapshot } from "./sync";
+import { LastUpdated, useSnapshot, useDebouncedSearch } from "./sync";
 import "./operations.css";
 
 type Job = {
@@ -51,6 +54,7 @@ type Person = {
   jobs: Job[];
 };
 type Summary = {
+  date: string;
   occupied: Record<string, number>;
   incoming: { id: string; room: number; message: string; at: string }[];
   completed: {
@@ -97,6 +101,12 @@ function availability(p: Person) {
   if (p.jobs.some((j) => j.started)) return "Working";
   return p.jobs.length ? "Queued" : "Available";
 }
+const labels: Record<string, string> = {
+  Turnovers: "After checkout",
+  "Guest cleaning": "Guest room cleaning",
+  Supplies: "Item delivery",
+  "Need coverage": "Needs a housekeeper",
+};
 const workTypes = ["Turnovers", "Guest cleaning", "Supplies", "Other requests"];
 const workFilters = [
   "All work",
@@ -119,19 +129,51 @@ export function Operations({
 }: {
   message: string;
   active: boolean;
-  openDesk: (room?: number, panel?: Panel) => void;
+  openDesk: (room: number | undefined, panel: Panel) => void;
 }) {
   const personal = role === "cleaner";
   const reception = role === "reception";
-  const [tab, setTab] = useState(
-    personal
-      ? "My tasks"
-      : reception
-        ? "Rooms"
-        : role === "supervisor"
-          ? "Team"
-          : "Overview",
-  );
+  const tabs = personal
+    ? ["My tasks", "History"]
+    : reception
+      ? ["Rooms"]
+      : [
+          "Overview",
+          "Activity",
+          ...(role === "manager" ? ["Requests"] : []),
+          "Rooms",
+          "Team",
+          "Reports",
+        ];
+  function currentTab() {
+    const target = new URLSearchParams(location.search).get("tab");
+    return (
+      tabs.find((t) => t.toLowerCase() === target) ??
+      (role === "supervisor" ? "Team" : tabs[0])
+    );
+  }
+  const [tab, selectTab] = useState(currentTab);
+  const [revision, bumpRevision] = useState(0);
+  function setTab(next: string) {
+    if (next === tab) return;
+    history.pushState(
+      null,
+      "",
+      location.pathname + "?tab=" + next.toLowerCase(),
+    );
+    selectTab(next);
+    setAssign(undefined);
+    window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    function back() {
+      selectTab(currentTab());
+      setAssign(undefined);
+      setLogging(false);
+    }
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
   const [rosterFilter, setRosterFilter] = useState("");
   const [workSearch, setWorkSearch] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
@@ -158,8 +200,9 @@ export function Operations({
         : "operations"
       : null,
   );
+  const settledRoom = useDebouncedSearch(q);
   const inventoryPath =
-    active && tab === "Rooms"
+    active && tab === "Rooms" && settledRoom === q
       ? "inventory?" +
         new URLSearchParams({
           floor: floor || "0",
@@ -173,10 +216,18 @@ export function Operations({
   const results =
     inventory.loadedPath === inventoryPath ? inventory.data : undefined;
   useEffect(() => {
-    if (!active || tab === "Rooms") return;
+    if (
+      !active ||
+      tab === "Rooms" ||
+      tab === "Requests" ||
+      tab === "Reports" ||
+      tab === "History" ||
+      logging
+    )
+      return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [active, tab]);
+  }, [active, tab, logging]);
   useEffect(() => {
     if (message) setConfirmation(message);
   }, [message]);
@@ -232,11 +283,6 @@ export function Operations({
     !j.owner || (!!j.started && staff.get(j.owner)?.status !== "On duty");
   const name = (id: number | null) =>
     id ? (staff.get(id)?.name ?? "Unknown") : "Unassigned";
-  const tabs = personal
-    ? ["My tasks"]
-    : reception
-      ? ["Rooms"]
-      : ["Overview", "Activity", "Rooms", "Team"];
   function duty(p: Person) {
     return (
       <select
@@ -300,10 +346,10 @@ export function Operations({
             {j.priority && "Priority · "}
             {personal ? "" : name(j.owner) + " · "}
             {!j.owner
-              ? "Needs coverage"
+              ? "No housekeeper assigned"
               : j.started
                 ? staff.get(j.owner)?.status !== "On duty"
-                  ? "Handoff needed"
+                  ? "Housekeeper off duty · Transfer task"
                   : "In progress"
                 : j.ack
                   ? "Accepted"
@@ -436,7 +482,7 @@ export function Operations({
                 setAssign(j.id);
             }}
           >
-            {j.started ? "Hand off" : j.owner ? "Reassign" : "Assign"}{" "}
+            {j.started ? "Transfer" : j.owner ? "Reassign" : "Assign"}{" "}
             <ChevronRight />
           </button>
         )}
@@ -496,14 +542,20 @@ export function Operations({
               Roles
             </button>
           )}
-          <button onClick={() => openDesk()}>
-            {personal
-              ? "History & team"
-              : role === "manager"
-                ? "Reports & chat"
-                : "Room board"}{" "}
-            <ChevronRight />
-          </button>
+          {role === "manager" ? (
+            <ManagerChat
+              jobs={failure ? undefined : data?.jobs}
+              refresh={refresh}
+            />
+          ) : personal ? (
+            <a href="/housekeeping">
+              Team & profiles <ChevronRight />
+            </a>
+          ) : (
+            <a href="/">
+              Manager dashboard <ChevronRight />
+            </a>
+          )}
         </div>
       </header>
       <main className="wrap">
@@ -526,7 +578,7 @@ export function Operations({
             </h1>
           </div>
           <div className="op-tools">
-            <LastUpdated at={updated} />
+            {tab !== "Requests" && <LastUpdated at={updated} />}
             {(role === "manager" || reception) && (
               <button
                 className="primary"
@@ -558,6 +610,7 @@ export function Operations({
               try {
                 const result = await api("requests?defer=true", body);
                 setLogging(false);
+                bumpRevision((n) => n + 1);
                 setConfirmation(
                   message +
                     (result.status === "processing" ? " · Processing" : ""),
@@ -585,6 +638,7 @@ export function Operations({
                 key={t}
                 aria-current={t === tab ? "page" : undefined}
                 onClick={() => {
+                  if (t === tab) return;
                   if (t === "Rooms") resetRooms();
                   if (t === "Team") {
                     setRosterFilter("");
@@ -603,6 +657,10 @@ export function Operations({
                   <LayoutDashboard />
                 ) : t === "Activity" ? (
                   <Inbox />
+                ) : t === "Requests" ? (
+                  <BellRing />
+                ) : t === "Reports" || t === "History" ? (
+                  <Clock3 />
                 ) : t === "Rooms" ? (
                   <BedDouble />
                 ) : (
@@ -611,34 +669,37 @@ export function Operations({
                 {t}
               </button>
             ))}
-            {!personal && tab !== "Rooms" && (
-              <form
-                className="op-find"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (quickRoom)
-                    openDesk(Number(quickRoom), {
-                      type: "detail",
-                      room: Number(quickRoom),
-                    });
-                }}
-              >
-                <Search />
-                <input
-                  aria-label="Go to room"
-                  placeholder="Room number"
-                  inputMode="numeric"
-                  pattern="[0-9]{3,4}"
-                  value={quickRoom}
-                  onChange={(e) =>
-                    setQuickRoom(
-                      e.target.value.replace(/[^0-9]/g, "").slice(0, 4),
-                    )
-                  }
-                />
-                <button disabled={quickRoom.length < 3}>Open room</button>
-              </form>
-            )}
+            {!personal &&
+              tab !== "Rooms" &&
+              tab !== "Requests" &&
+              tab !== "Reports" && (
+                <form
+                  className="op-find"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (quickRoom)
+                      openDesk(Number(quickRoom), {
+                        type: "detail",
+                        room: Number(quickRoom),
+                      });
+                  }}
+                >
+                  <Search />
+                  <input
+                    aria-label="Go to room"
+                    placeholder="Room number"
+                    inputMode="numeric"
+                    pattern="[0-9]{3,4}"
+                    value={quickRoom}
+                    onChange={(e) =>
+                      setQuickRoom(
+                        e.target.value.replace(/[^0-9]/g, "").slice(0, 4),
+                      )
+                    }
+                  />
+                  <button disabled={quickRoom.length < 3}>Open room</button>
+                </form>
+              )}
           </nav>
         )}
         {confirmation && (
@@ -660,10 +721,39 @@ export function Operations({
             </button>
           </p>
         )}
+        {tab === "Requests" && role === "manager" && (
+          <RequestList
+            today={data?.date}
+            active={active}
+            revision={revision}
+            openDesk={openDesk}
+          />
+        )}
         {!data ? (
-          <p>Loading shift…</p>
+          tab !== "Requests" && <p>Loading shift…</p>
         ) : (
           <>
+            {(tab === "Reports" || tab === "History") && (
+              <section className="op-panel report-panel">
+                <div className="op-title">
+                  <h2>{personal ? "My completed tasks" : "Completed tasks"}</h2>
+                  {role === "manager" && (
+                    <button
+                      className="op-more"
+                      onClick={() => setTab("Requests")}
+                    >
+                      Guest request history <ChevronRight />
+                    </button>
+                  )}
+                </div>
+                <p className="op-caption">
+                  {personal
+                    ? "Choose a date to see the work you finished."
+                    : "See who finished each task, when it was completed and how long it took."}
+                </p>
+                <JobHistory board={{ date: data.date, cleaners: people }} />
+              </section>
+            )}
             {tab === "Overview" && (
               <>
                 <section className="op-metrics">
@@ -691,7 +781,7 @@ export function Operations({
                       [
                         BellRing,
                         jobs.filter(needsHelp).length,
-                        "Need coverage",
+                        "Needs a housekeeper",
                         () => showQueue("Need coverage"),
                       ],
                       [
@@ -810,7 +900,7 @@ export function Operations({
                         }
                       >
                         <span>
-                          {type}
+                          {labels[type] ?? type}
                           <strong>{group.length}</strong>
                         </span>
                         <i aria-hidden="true">
@@ -840,9 +930,7 @@ export function Operations({
                   <section className="op-panel" id="work-queue">
                     <div className="op-title">
                       <h2>
-                        {tab === "Overview"
-                          ? "Shift work queue"
-                          : "Hotel activity"}{" "}
+                        {tab === "Overview" ? "Tasks by priority" : "Task list"}{" "}
                         <small>
                           {filtered.length}{" "}
                           {filtered.length === 1 ? "task" : "tasks"}
@@ -862,7 +950,9 @@ export function Operations({
                           onChange={(e) => setFilter(e.target.value)}
                         >
                           {workFilters.map((s) => (
-                            <option key={s}>{s}</option>
+                            <option key={s} value={s}>
+                              {labels[s] ?? s}
+                            </option>
                           ))}
                         </select>
                       )}
@@ -935,6 +1025,14 @@ export function Operations({
                   {tab === "Activity" ? (
                     <section className="op-panel">
                       <h2>Latest requests</h2>
+                      {role === "manager" && (
+                        <button
+                          className="op-more"
+                          onClick={() => setTab("Requests")}
+                        >
+                          All requests <ChevronRight />
+                        </button>
+                      )}
                       <small>Current stays · latest six</small>
                       {!data.incoming.length && <p>No recent requests.</p>}
                       {data.incoming.map((c) => (
@@ -980,10 +1078,10 @@ export function Operations({
                   ) : (
                     <section className="op-panel">
                       <div className="op-title">
-                        <h2>Floor readiness</h2>
+                        <h2>Arrivals</h2>
                         <small>{data.total} rooms</small>
                       </div>
-                      <p className="op-caption">Today’s arrivals by floor</p>
+                      <p className="op-caption">Rooms to clean by floor</p>
                       <div className="op-floors">
                         {data.readiness?.map((f) => (
                           <button
@@ -1025,7 +1123,7 @@ export function Operations({
                   )}
                 </div>
                 <section className="op-panel">
-                  <h2>Recent handoffs</h2>
+                  <h2>Recent task transfers</h2>
                   {data.changes.length ? (
                     data.changes.map((c, i) => (
                       <p key={i}>
@@ -1037,12 +1135,18 @@ export function Operations({
                         >
                           Room {c.room} <ArrowUpRight />
                         </button>{" "}
-                        · {c.reason} · {name(c.previous)} → {name(c.owner)} ·{" "}
+                        ·{" "}
+                        {c.reason === "Response overdue"
+                          ? "No response in time"
+                          : c.reason === "Shift coverage"
+                            ? "Duty changed"
+                            : c.reason}{" "}
+                        · {name(c.previous)} → {name(c.owner)} ·{" "}
                         {elapsed(c.at, now)} min ago
                       </p>
                     ))
                   ) : (
-                    <p>No recent handoffs.</p>
+                    <p>No recent task transfers.</p>
                   )}
                 </section>
               </>
@@ -1140,7 +1244,7 @@ export function Operations({
                 ))}
               </section>
             )}
-            {personal && people[0] && (
+            {personal && tab === "My tasks" && people[0] && (
               <section className="op-panel">
                 <div className="op-title">
                   <h2>My shift</h2>
@@ -1278,6 +1382,13 @@ export function Operations({
         )}
         {role === "manager" && (
           <footer>
+            <a
+              href="https://github.com/abhijitdalal26/butler-housekeeping"
+              target="_blank"
+              rel="noopener"
+            >
+              GitHub <ArrowUpRight />
+            </a>
             <a href="/explanation" target="_blank" rel="noopener">
               How Butler works <ArrowUpRight />
             </a>

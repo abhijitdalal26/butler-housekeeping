@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./model";
 
-export function useSnapshot<T>(path: string | null) {
+export function useSnapshot<T>(path: string | null, revision = 0) {
   const [data, setData] = useState<T>();
   const [loadedPath, setLoadedPath] = useState<string>();
   const [updated, setUpdated] = useState<Date>();
   const [failure, setFailure] = useState("");
   const sequence = useRef(0);
-  const pending = useRef(false);
+  const pending = useRef<AbortController | undefined>(undefined);
   const expired = failure.includes("expired");
   const refresh = useCallback(async () => {
     if (!path || expired) return;
     const id = ++sequence.current;
-    pending.current = true;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     try {
-      const result = await api(path);
+      const result = await api(path, undefined, controller.signal);
       if (sequence.current !== id) return;
       setData(result);
       setLoadedPath(path);
@@ -29,7 +31,7 @@ export function useSnapshot<T>(path: string | null) {
         setFailure(message);
       } else setFailure("Unable to refresh. Please retry.");
     } finally {
-      if (sequence.current === id) pending.current = false;
+      if (sequence.current === id) pending.current = undefined;
     }
   }, [path, expired]);
 
@@ -49,20 +51,32 @@ export function useSnapshot<T>(path: string | null) {
     window.addEventListener("online", reconnect);
     return () => {
       sequence.current++;
+      pending.current?.abort();
+      pending.current = undefined;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
       window.removeEventListener("focus", poll);
       window.removeEventListener("pageshow", poll);
       window.removeEventListener("online", reconnect);
     };
-  }, [path, expired, refresh]);
+  }, [path, expired, refresh, revision]);
   return { data, setData, loadedPath, updated, failure, refresh };
 }
 
 export function LastUpdated({ at }: { at?: Date }) {
   return at ? (
     <small className="last-updated">
-      Last updated <time dateTime={at.toISOString()}>{at.toLocaleTimeString()}</time>
+      Last updated{" "}
+      <time dateTime={at.toISOString()}>{at.toLocaleTimeString()}</time>
     </small>
   ) : null;
+}
+
+export function useDebouncedSearch(value: string) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), 120);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+  return value ? settled : "";
 }

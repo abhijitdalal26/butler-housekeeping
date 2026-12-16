@@ -1357,3 +1357,24 @@ def test_staff_quick_log(client, monkeypatch):
     body.update(version=room(client)["version"],message="Can you help me with something unusual?")
     assert client.post(url, json=body).json()["status"] == "processing"
     assert calls == [{"ask_guest":False}]
+
+
+def test_manager_inbox_pages_and_filters(client):
+    from sqlalchemy.orm import Session
+
+    url = "/api/manager/requests"
+    with Session(db.engine) as s, s.begin():
+        stay = s.get(db.Room,101).stay
+        for i in range(25):
+            s.add(db.Request(id=str(uuid4()), room=101, stay=stay, status="review" if i%2 else "done", message=f"Order {i} 100%"))
+    def records(**filters):
+        return client.get(url, params={"room":101,**filters}).json()
+    first, second = records(), records(page=1)
+    assert first["hasMore"] and not second["hasMore"]
+    assert len(first["requests"]) == 20
+    assert len({r["id"] for r in first["requests"] + second["requests"]}) == 25
+    assert len(records(status="Needs review", q="ORDER", source="Demo")["requests"]) == 12
+    assert len(records(status="Resolved", q="%")["requests"]) == 13
+    assert not records(source="Staff")["requests"]
+    assert not records(q="_")["requests"]
+    assert client.get(url,params={"page":-1}).status_code == 422

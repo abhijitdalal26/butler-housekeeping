@@ -1,6 +1,7 @@
 import { TaskBadges } from "./TaskBadges";
-import { useEffect, useState } from "react";
-import { api, Board, role, TaskOrigin } from "./model";
+import { useState } from "react";
+import { useSnapshot } from "./sync";
+import { Board, role, TaskOrigin } from "./model";
 
 type History = {
   timezone: string;
@@ -25,31 +26,18 @@ function duration(seconds: number) {
     : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
 }
 
-export function JobHistory({ board }: { board: Board }) {
+export function JobHistory({
+  board,
+}: {
+  board: Pick<Board, "date" | "cleaners">;
+}) {
   const [date, setDate] = useState("");
   const [cleaner, setCleaner] = useState("");
-  const [retry, setRetry] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const [result, setResult] = useState<{ path: string; data: History }>();
   const day = date || board.date;
   const path = "history?day=" + day + (cleaner ? "&cleaner=" + cleaner : "");
-  const data = result?.path === path ? result.data : undefined;
-  useEffect(() => {
-    let current = true;
-    api(path)
-      .then((data) => {
-        if (current) {
-          setResult({ path, data });
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (current) setFailed(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [path, board, retry]);
+  const snapshot = useSnapshot<History>(path);
+  const data = snapshot.loadedPath === path ? snapshot.data : undefined;
+  const failed = snapshot.failure;
   return (
     <div className="job-history">
       <div className="job-filters">
@@ -87,7 +75,7 @@ export function JobHistory({ board }: { board: Board }) {
       {failed && (
         <p role="alert">
           Could not refresh history.{" "}
-          <button className="action" onClick={() => setRetry((n) => n + 1)}>
+          <button className="action" onClick={() => snapshot.refresh()}>
             Retry
           </button>
         </p>
