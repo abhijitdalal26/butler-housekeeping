@@ -166,7 +166,8 @@ if (role === "guest") {
     null,
     "",
     path +
-      (tab && /^(overview|activity|requests|rooms|team|reports|history)$/.test(tab)
+      (tab &&
+      /^(overview|activity|requests|rooms|team|reports|history)$/.test(tab)
         ? "?tab=" + tab
         : ""),
   );
@@ -227,7 +228,7 @@ export async function api(
       });
     headers["X-Workspace"] = await workspace;
   }
-  const res = await fetch("/api/" + path, {
+  const options: RequestInit = {
     cache: "no-store",
     method:
       path === "board" ||
@@ -245,10 +246,30 @@ export async function api(
           : "POST",
     headers,
     body: JSON.stringify(body),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
-      : AbortSignal.timeout(26000),
-  });
+  };
+  const read = (ms: number) =>
+    fetch("/api/" + path, {
+      ...options,
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(ms)])
+        : AbortSignal.timeout(ms),
+    });
+  // Only retry a timed-out dashboard read. Never replay a staff action.
+  const dashboardRead =
+    signal && options.method === "GET" && path.startsWith("operations?");
+  let res: Response;
+  try {
+    res = await read(dashboardRead ? 4000 : signal ? 12000 : 26000);
+  } catch (error) {
+    if (
+      !dashboardRead ||
+      signal?.aborted ||
+      !(error instanceof DOMException) ||
+      error.name !== "TimeoutError"
+    )
+      throw error;
+    res = await read(8000);
+  }
   const data = await res.json();
   if (res.status === 403) workspace = undefined;
   if (!res.ok)

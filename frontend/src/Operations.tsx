@@ -225,10 +225,12 @@ export function Operations({
     failure,
     updated,
   } = useSnapshot<Omit<Summary, "team"> & { team: Omit<Person, "jobs">[] }>(
+    // Keep the small activity feed in the same snapshot so staff can
+    // switch views even if the next network refresh stalls.
     active
-      ? tab === "Activity"
-        ? "operations?activity=true&compact=true"
-        : "operations?compact=true"
+      ? personal || reception
+        ? "operations?compact=true"
+        : "operations?activity=true&compact=true"
       : null,
   );
   const data = useMemo(() => {
