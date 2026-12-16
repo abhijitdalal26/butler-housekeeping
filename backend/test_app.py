@@ -1250,3 +1250,36 @@ def test_standard_requests_bypass_model_and_budget(client, monkeypatch):
         "Towels for room 412",
     ]:
         assert ai.standard_request(msg) is None
+
+
+def test_guest_shortcuts_keep_room_occupied(client, monkeypatch):
+    monkeypatch.setattr(ai, "structured", lambda *_: pytest.fail("Unexpected AI call"))
+    headers = {"X-Stay": room(client)["guestLink"].split("#")[1]}
+    data = {
+        "id": str(uuid4()),
+        "message": "Water bottle, and extra towels, and clean my room, and two pillows",
+    }
+    assert (
+        client.post("/api/guest", json=data, headers=headers).json()["status"] == "done"
+    )
+    tasks = room(client)["tasks"]
+    assert [t["description"] for t in tasks] == [
+        "Water bottle",
+        "extra towels",
+        "Clean my room",
+        "two pillows",
+    ]
+    for task in tasks:
+        assert task["kind"] == "guest" and task["cleaner"]
+        assert client.post(f"/api/tasks/{task['id']}/complete").is_success
+    assert room(client)["status"] == "occupied"
+    assert (
+        client.get("/api/guest", headers=headers).json()["history"][0]["status"]
+        == "Completed"
+    )
+    for msg in (
+        "Clean my room at 5",
+        "Don't clean my room",
+        "Clean my room and skip cleaning today",
+    ):
+        assert ai.standard_request(msg) is None

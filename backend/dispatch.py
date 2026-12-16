@@ -35,22 +35,22 @@ class Handoff(db.Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=db.now)
 
 
-def minutes(kind):
-    return 30 if kind == "turnover" else 5
+def cleaning(kind, description):
+    return kind == "turnover" or description.casefold() == "clean my room"
+
+
+def minutes(kind, description):
+    return 30 if cleaning(kind, description) else 5
 
 
 def ticket(s, task):
     clock = s.get(Ticket, task.id)
     if clock is None:
         now = db.now()
-        target = int(
-            os.getenv(
-                "TURNOVER_TARGET_MINUTES"
-                if task.kind == "turnover"
-                else "GUEST_TARGET_MINUTES",
-                "90" if task.kind == "turnover" else "15",
-            )
-        )
+        if cleaning(task.kind, task.description):
+            target = int(os.getenv("TURNOVER_TARGET_MINUTES", "90"))
+        else:
+            target = int(os.getenv("GUEST_TARGET_MINUTES", "15"))
         clock = Ticket(
             task=task.id, opened=now, due=now + timedelta(minutes=target), offered=now
         )
@@ -79,16 +79,18 @@ def move(s, task, owner, reason):
 def estimated_minutes(s, task, exclude=()):
     roster = list(s.scalars(select(Duty).where(Duty.status == "On duty")))
     workloads = {d.cleaner: 0 for d in roster if d.cleaner not in exclude}
-    for owner, kind in s.execute(
-        select(db.Task.cleaner, db.Task.kind).where(
+    for owner, kind, description in s.execute(
+        select(db.Task.cleaner, db.Task.kind, db.Task.description).where(
             db.Task.closed.is_(None), db.Task.id != task.id
         )
     ):
         if owner in workloads:
-            workloads[owner] += minutes(kind)
+            workloads[owner] += minutes(kind, description)
     floors = {d.cleaner: d.floor for d in roster}
     return {
-        owner: load + minutes(task.kind) + 2 * abs(floors[owner] - task.room // 100)
+        owner: load
+        + minutes(task.kind, task.description)
+        + 2 * abs(floors[owner] - task.room // 100)
         for owner, load in workloads.items()
     }
 
@@ -133,7 +135,7 @@ def dispatch(s):
         missed.setdefault(key, set()).add(previous)
     for task, _, _ in active:
         if task.cleaner in roster:
-            workload[task.cleaner] += minutes(task.kind)
+            workload[task.cleaner] += minutes(task.kind, task.description)
 
     now = db.now()
     response_window = timedelta(minutes=int(os.getenv("ACK_MINUTES", "5")))
@@ -142,7 +144,7 @@ def dispatch(s):
             continue
         clock = clock or ticket(s, task)
         owner = task.cleaner
-        effort = minutes(task.kind)
+        effort = minutes(task.kind, task.description)
         candidates = {
             i: workload[i] + effort + 2 * abs(floor - task.room // 100)
             for i, floor in roster.items()

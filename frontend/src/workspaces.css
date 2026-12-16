@@ -684,15 +684,25 @@ a.whatsapp {
   margin: 6px 0 0;
 }
 .guest-intro .suggestions {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 8px;
 }
-@media (max-width: 759px) {
-  .guest-intro .suggestions button {
-    flex: 1 1 45%;
-    padding: 0 4px;
-    background: white;
-  }
+.guest-intro .suggestions button {
+  min-height: 44px;
+  padding: 4px;
+  gap: 6px;
+  white-space: normal;
+  background: white;
+  color: var(--ink);
+}
+.guest-intro .suggestions button:disabled {
+  background: #e5f1e9;
+  opacity: 0.85;
+}
+.guest-intro .suggestions button:hover:not(:disabled) {
+  background: #f0f7f1;
+  border-color: var(--ink);
 }
 .guest-identity strong + strong {
   border-left: 1px solid #abc0b5;
@@ -708,8 +718,17 @@ a.whatsapp {
   font-size: 13px;
 }
 @media (max-height: 540px) and (max-width: 759px) {
-  .guest-intro {
+  .guest-intro .greeting {
     display: none;
+  }
+  .guest-intro .suggestions {
+    display: flex;
+    flex-wrap: nowrap;
+    margin-top: 0;
+  }
+  .guest-intro .suggestions button {
+    flex-shrink: 0;
+    padding-inline: 10px;
   }
 }
 @media (min-width: 760px) {

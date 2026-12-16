@@ -2,6 +2,10 @@ import { LastUpdated, useSnapshot } from "./sync";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
+  GlassWater,
+  BrushCleaning,
+  BedDouble,
+  Bath,
   ArrowLeft,
   Check,
   ChevronRight,
@@ -26,6 +30,13 @@ import {
 
 import { Housekeeper } from "./Housekeeper";
 import { JobHistory } from "./history";
+
+const quickRequests = [
+  { label: "Water bottle", icon: GlassWater },
+  { label: "Extra towels", icon: Bath },
+  { label: "Clean my room", icon: BrushCleaning },
+  { label: "Two pillows", icon: BedDouble },
+];
 
 export function Back() {
   return role !== "manager" && role !== "guest" ? (
@@ -558,18 +569,13 @@ export function Guest() {
         <div className="greeting">
           <div>
             <h1>How can we help?</h1>
-            <p>Welcome to The Grand Hotel.</p>
+            <p>{question ? "Reply below to clarify your request." : "Choose one or more, then tap Send."}</p>
           </div>
           <span className="art art3" aria-hidden="true" />
         </div>
         {!question && (
-          <div className="suggestions">
-            {[
-              "Extra towels",
-              "Two pillows",
-              "Water bottle",
-              "Skip cleaning today",
-            ].map((label) => (
+          <div className="suggestions" role="group" aria-label="Quick requests">
+            {quickRequests.map(({ label, icon: Icon }) => (
               <button
                 key={label}
                 type="button"
@@ -584,9 +590,13 @@ export function Guest() {
                       ? draft.trim() + ", and " + label.toLowerCase()
                       : label,
                   );
-                  input.current?.focus();
                 }}
               >
+                {draft.toLowerCase().includes(label.toLowerCase()) ? (
+                  <Check aria-hidden="true" />
+                ) : (
+                  <Icon aria-hidden="true" />
+                )}
                 {label}
               </button>
             ))}
@@ -602,8 +612,7 @@ export function Guest() {
         >
           {!events.length && !unsynced.length && (
             <div className="incoming first-response">
-              <b>Housekeeping</b>Send us a request or choose a suggestion. We’ll
-              share updates here.
+              <b>Housekeeping</b>You can edit your message before sending. We’ll share updates here.
             </div>
           )}
           {events.map(({ r, update }, index) =>

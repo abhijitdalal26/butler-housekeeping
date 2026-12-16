@@ -76,12 +76,18 @@ def standard_request(message: str) -> Result | None:
     tasks, notes = [], []
     for part in parts:
         item = REQUEST_PREFIX.sub("", part)
-        if STANDARD_ITEM.fullmatch(item):
+        if re.fullmatch(
+            r"clean (?:my|our|the) room|room cleaning", item, re.IGNORECASE
+        ):
+            tasks.append("Clean my room")
+        elif STANDARD_ITEM.fullmatch(item):
             tasks.append(item)
         elif re.fullmatch(r"(?:please )?skip cleaning today", part, re.IGNORECASE):
             notes.append(item)
         else:
             return None
+    if "Clean my room" in tasks and notes:
+        return None
     return Result(tasks=tasks, notes=notes, review=False)
 
 
