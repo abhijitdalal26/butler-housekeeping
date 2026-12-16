@@ -86,7 +86,7 @@ body:has(.butler-chart) {
 }
 .butler-chart #system {
   scroll-margin-top: 0;
-  border-top: 1px solid #ccc;
+
   height: calc(100dvh - 12px);
 }
 #system .flow-heading h2 {
@@ -166,9 +166,19 @@ body:has(.butler-chart) {
     z-index: 3;
     background: white;
   }
-  .butler-chart #system {
-    margin: clamp(52px, 8vh, 96px) 0;
+  .butler-chart :is(#api-sql, #charts, #system) {
+    --section-gap: clamp(72px, 12vh, 144px);
+    position: relative;
+    margin-top: var(--section-gap);
     scroll-margin-top: 54px;
+    display: flow-root;
+  }
+  .butler-chart :is(#api-sql, #charts, #system)::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--section-gap) / -2) 0 auto;
+    height: 1px;
+    background: #cdd8d3;
   }
 }
 @media screen and (min-width: 851px) {
@@ -182,6 +192,7 @@ body:has(.butler-chart) {
   }
 }
 @media screen and (max-width: 760px) {
+  .butler-chart header .jump-system,
   .butler-chart header .api-jump,
   .butler-chart header a svg,
   .butler-chart nav button {

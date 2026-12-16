@@ -82,13 +82,13 @@ export function InteractiveGuide() {
     <div className={"architecture" + (paused ? " paused" : "")}>
       <section id="overview" className="diagram-overview">
         <div className="diagram-tools">
-          <a href="#charts">Back to flowcharts</a>
+          <span>Interactive guide</span>
           <button onClick={() => setPaused(!paused)}>
             {paused ? <Play /> : <Pause />}
             {paused ? "Resume animation" : "Pause animation"}
           </button>
         </div>
-        <h2>How a guest request works</h2>
+        <h1>How a guest request works</h1>
         <div className="diagram-scroll" tabIndex={0} aria-label="Request flow">
           <div className="pocket-flow">
             {steps.map(([Icon, title, sub], i) => (

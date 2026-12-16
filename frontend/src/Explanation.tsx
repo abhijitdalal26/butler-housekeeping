@@ -592,20 +592,23 @@ function PortraitArchitecture() {
 
 export default function Explanation() {
   return (
-    <main className="butler-chart" id="charts">
+    <main className="butler-chart">
       <header>
         <a href="/">
           <ArrowLeft />
           Dashboard
         </a>
         <nav aria-label="Flowchart actions">
-          <a href="#system" className="jump-system">
-            <ArrowDown />
-            Architecture
-          </a>
-          <a href="#overview">Interactive guide</a>
+          <a href="#overview">Request flow</a>
           <a className="api-jump" href="#api-sql">
             API &amp; SQL
+          </a>
+          <a href="#charts">
+            <ArrowDown />
+            Flowcharts
+          </a>
+          <a href="#system" className="jump-system">
+            Architecture
           </a>
           <button onClick={() => window.print()}>
             <Printer />
@@ -621,9 +624,10 @@ export default function Explanation() {
           </a>
         </nav>
       </header>
-      <section aria-labelledby="chart-heading">
+      <InteractiveGuide />
+      <section id="charts" aria-labelledby="chart-heading">
         <div className="flow-heading">
-          <h1 id="chart-heading">How Butler works</h1>
+          <h2 id="chart-heading">How Butler works</h2>
           <p>From check-in to the next arrival</p>
         </div>
         <div
@@ -646,7 +650,6 @@ export default function Explanation() {
           <PortraitArchitecture />
         </div>
       </section>
-      <InteractiveGuide />
     </main>
   );
 }

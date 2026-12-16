@@ -21,7 +21,8 @@ body:has(.architecture) {
   border-bottom: 1px solid #e0e8e4;
   gap: 20px;
 }
-.diagram-tools a:first-child {
+.diagram-tools span {
+  font-weight: 600;
   margin-right: auto;
 }
 .diagram-tools button,
@@ -29,7 +30,7 @@ body:has(.architecture) {
   min-height: 36px;
   font-weight: 600;
 }
-.diagram-overview h2 {
+.diagram-overview h1 {
   text-align: center;
   font: 500 clamp(28px, 4vw, 48px) var(--serif);
   margin: clamp(20px, 4vh, 42px) 0 0;
@@ -271,7 +272,7 @@ body:has(.architecture) {
   .diagram-tools {
     padding: clamp(3px, 1.6vh, 16px) 0;
   }
-  .diagram-overview h2 {
+  .diagram-overview h1 {
     margin-top: clamp(5px, 2.2vh, 26px);
     font-size: clamp(22px, min(4vw, 6vh), 48px);
   }
@@ -365,7 +366,7 @@ body:has(.architecture) {
   .diagram-tools {
     padding: 0;
   }
-  .diagram-overview h2 {
+  .diagram-overview h1 {
     margin: 2px 0;
     font-size: 20px;
   }
@@ -403,7 +404,6 @@ body:has(.architecture) {
 .system-map {
   padding: 24px 0;
   min-height: calc(100dvh - 56px);
-  border-top: 1px solid #dae7e1;
 }
 .system-kicker,
 .flow-exceptions,
@@ -776,7 +776,6 @@ body:has(.architecture) {
 @media screen {
   .architecture .diagram-overview {
     min-height: 480px;
-    border-top: 1px solid #dae7e1;
   }
 }
 @media screen and (max-aspect-ratio: 6/5) {
