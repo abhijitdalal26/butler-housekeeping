@@ -420,7 +420,6 @@ export function Tasks({
 type GuestRecord = {
   createdAt: number;
   dueAt?: number | null;
-  targetTime?: string | null;
   updates: { status: string; at: number; time: string }[];
   id: string;
   message: string;
@@ -433,6 +432,7 @@ type GuestRecord = {
 
 const replies: Record<string, string> = {
   Processing: "Received. I’m checking your request…",
+  "Finding a housekeeper": "We have your request and are finding someone to help.",
   Assigned: "Housekeeping has your request. A team member is assigned.",
   "In progress": "Housekeeping started working on your request.",
   Completed: "Housekeeping completed your request.",
@@ -443,6 +443,15 @@ const replies: Record<string, string> = {
     "The manager has reviewed your request. Please check with reception for details.",
   Reviewed: "Our team has reviewed your request.",
 };
+
+const guestStatusLabels: Record<string, string> = {
+  Processing: "Request received",
+  "Finding a housekeeper": "Finding someone to help",
+  Assigned: "Housekeeping assigned",
+  "Under review": "Our team is reviewing",
+  "With manager": "A manager is reviewing",
+};
+
 
 type Outgoing = { id: string; message: string; reply: boolean; saved: boolean };
 
@@ -596,8 +605,13 @@ export function Guest() {
             {question ? <p>{question.question}</p> : openRequest ? <>
               <p className="guest-latest">{openRequest.message}</p>
               {pendingReply ? <button className="guest-followup" onClick={()=>{select(pendingReply.id);input.current?.focus()}}>Answer question <ChevronRight/></button> :
-                <p><strong>{openRequest.status}</strong> · Sent {Math.max(0,Math.floor((Date.now()/1000-openRequest.createdAt)/60))} min ago
-                {openRequest.dueAt&&<span style={{display:"block"}}>{openRequest.dueAt*1000<Date.now()?"Taking longer than expected · Staff can see the delay":"Next service target · "+openRequest.targetTime+" hotel time"}</span>}</p>}
+                <p>
+                  <strong>{openRequest.status.split(" · ").map((status) => guestStatusLabels[status] ?? status).join(" · ")}</strong>
+                  {" · Sent "}{Math.max(0, Math.floor((Date.now() / 1000 - openRequest.createdAt) / 60))} min ago
+                  {openRequest.dueAt != null && openRequest.dueAt * 1000 < Date.now() && (
+                    <span style={{ display: "block" }}>This is taking longer than expected.</span>
+                  )}
+                </p>}
             </> : <p>Choose one or more, then tap Send.</p>}
           </div>
           <span className="art art3" aria-hidden="true" />
@@ -667,7 +681,9 @@ export function Guest() {
                   <b>You</b>
                   {r.message}
                   <small>{r.time}</small>
-                  {r.dueAt&&<small>Waiting {Math.max(0,Math.floor((Date.now()/1000-r.createdAt)/60))} min · {r.dueAt*1000<Date.now()?"Past target":"Target "+r.targetTime+" hotel time"}</small>}
+                  {r.id !== openRequest?.id && r.dueAt != null && r.dueAt * 1000 < Date.now() && (
+                    <small>This is taking longer than expected.</small>
+                  )}
                 </div>
                 {r.question && (
                   <div className="incoming">
