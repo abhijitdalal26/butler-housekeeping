@@ -44,7 +44,10 @@ def minutes(kind, description):
 
 
 def ticket(s, task):
-    clock = s.get(Ticket, task.id)
+    return ensure_ticket(s, task, s.get(Ticket, task.id))
+
+
+def ensure_ticket(s, task, clock):
     if clock is None:
         now = db.now()
         if cleaning(task.kind, task.description):
@@ -58,8 +61,8 @@ def ticket(s, task):
     return clock
 
 
-def move(s, task, owner, reason):
-    clock = ticket(s, task)
+def move(s, task, owner, reason, clock=None):
+    clock = clock or ticket(s, task)
     previous = task.cleaner
     s.add(Handoff(task=task.id, previous=previous, owner=owner, reason=reason))
     task.cleaner = owner
@@ -76,28 +79,53 @@ def move(s, task, owner, reason):
         db.guest_update(s, task.source, "Assigned")
 
 
-def estimated_minutes(s, task, exclude=()):
-    roster = list(s.scalars(select(Duty).where(Duty.status == "On duty")))
-    workloads = {d.cleaner: 0 for d in roster if d.cleaner not in exclude}
-    for owner, kind, description in s.execute(
-        select(db.Task.cleaner, db.Task.kind, db.Task.description).where(
-            db.Task.closed.is_(None), db.Task.id != task.id
-        )
+def assignment_state(s, tasks):
+    """Read staff and missed offers once per batch, then track changes in memory."""
+    roster = {
+        d.cleaner: d.floor
+        for d in s.scalars(select(Duty).where(Duty.status == "On duty"))
+    }
+    workload = {owner: 0 for owner in roster}
+    missed = {}
+    for key, previous in s.execute(
+        select(Handoff.task, Handoff.previous)
+        .join(db.Task, db.Task.id == Handoff.task)
+        .where(db.Task.closed.is_(None), Handoff.reason == "Response overdue")
     ):
-        if owner in workloads:
-            workloads[owner] += minutes(kind, description)
-    floors = {d.cleaner: d.floor for d in roster}
+        missed.setdefault(key, set()).add(previous)
+    for task in tasks:
+        if task.cleaner in roster:
+            workload[task.cleaner] += minutes(task.kind, task.description)
+    return roster, workload, missed
+
+
+def estimates(task, roster, workload, missed):
+    effort = minutes(task.kind, task.description)
     return {
-        owner: load
-        + minutes(task.kind, task.description)
-        + 2 * abs(floors[owner] - task.room // 100)
-        for owner, load in workloads.items()
+        i: workload[i] + effort + 2 * abs(floor - task.room // 100)
+        for i, floor in roster.items()
+        if i != task.cleaner and i not in missed.get(task.id, ())
     }
 
 
-def choose(s, task, exclude=()):
-    estimates = estimated_minutes(s, task, exclude)
-    return min(estimates, key=lambda i: (estimates[i], i), default=None)
+def assign_pending(s, pending):
+    active = s.scalars(
+        select(db.Task).where(db.Task.closed.is_(None), db.Task.cleaner.is_not(None))
+    )
+    roster, workload, missed = assignment_state(s, active)
+    clocks = {
+        c.task: c
+        for c in s.scalars(
+            select(Ticket).where(Ticket.task.in_([t.id for t in pending]))
+        )
+    }
+    for task in pending:
+        clock = ensure_ticket(s, task, clocks.get(task.id))
+        candidates = estimates(task, roster, workload, missed)
+        owner = min(candidates, key=lambda i: (candidates[i], i), default=None)
+        if owner is not None:
+            move(s, task, owner, "Assigned", clock)
+            workload[owner] += minutes(task.kind, task.description)
 
 
 def response_window():
@@ -118,11 +146,6 @@ def dispatch(s):
     )
     s.execute(text("select pg_advisory_xact_lock(11283)"))
     locked = {room.number: room for room in rooms}
-    roster = {
-        d.cleaner: d.floor
-        for d in s.scalars(select(Duty).where(Duty.status == "On duty"))
-    }
-    workload = {owner: 0 for owner in roster}
     active = s.execute(
         select(db.Task, Ticket, db.WorkStarted.task)
         .outerjoin(Ticket, Ticket.task == db.Task.id)
@@ -130,30 +153,16 @@ def dispatch(s):
         .where(db.Task.closed.is_(None))
         .order_by(Ticket.due, db.Task.id)
     ).all()
-    missed = {}
-    for key, previous in s.execute(
-        select(Handoff.task, Handoff.previous)
-        .join(db.Task, db.Task.id == Handoff.task)
-        .where(db.Task.closed.is_(None), Handoff.reason == "Response overdue")
-    ):
-        missed.setdefault(key, set()).add(previous)
-    for task, _, _ in active:
-        if task.cleaner in roster:
-            workload[task.cleaner] += minutes(task.kind, task.description)
-
+    roster, workload, missed = assignment_state(s, (row[0] for row in active))
     now = db.now()
     window = response_window()
     for task, clock, started in active:
         if started or task.room not in locked:
             continue
-        clock = clock or ticket(s, task)
+        clock = ensure_ticket(s, task, clock)
         owner = task.cleaner
         effort = minutes(task.kind, task.description)
-        candidates = {
-            i: workload[i] + effort + 2 * abs(floor - task.room // 100)
-            for i, floor in roster.items()
-            if i != owner and i not in missed.get(task.id, ())
-        }
+        candidates = estimates(task, roster, workload, missed)
         replacement = min(candidates, key=lambda i: (candidates[i], i), default=None)
         reason = "Shift coverage"
         if owner in roster:
@@ -171,7 +180,7 @@ def dispatch(s):
                 reason = "Deadline at risk"
             workload[owner] -= effort
         if replacement != owner:
-            move(s, task, replacement, reason)
+            move(s, task, replacement, reason, clock)
             locked[task.room].version += 1
             if replacement:
                 workload[replacement] += effort

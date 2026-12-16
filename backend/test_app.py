@@ -1203,6 +1203,7 @@ def test_shift_dispatch_and_inventory(client):
     after = client.get("/api/operations").json()
     assert next(j for j in after["jobs"] if j["id"] == key)["owner"] == moved["owner"]
     assert after["changes"]
+    assert next(p for p in after["team"] if p["id"] == owner)["timeouts"] == 1
     assert client.get("/api/inventory?q=103").json()["total"] == 1
     assert (
         client.post(
@@ -1298,3 +1299,32 @@ def test_room_detail_scope_and_workload(client):
     task = room(client, 103)["tasks"][0]
     assert client.post(f"/api/tasks/{task['id']}/start").is_success
     assert client.get("/api/inventory?q=103").json()["rooms"][0]["cleaning"]
+
+
+def test_batch_assignment_and_floor_totals(client, monkeypatch):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from backend import dispatch
+
+    summary = client.get("/api/operations").json()
+    assert sum(summary["statuses"].values()) == summary["total"] == 10
+    assert sum(f["waiting"] for f in summary["readiness"]) == summary["arrivals"]
+    assert all(0 <= f["waiting"] <= f["arriving"] <= f["total"] for f in summary["readiness"])
+
+    monkeypatch.setenv("BUTLER_DEMO_SIZE", "500")
+    with Session(db.engine) as s, s.begin():
+        duties = list(s.scalars(select(dispatch.Duty).order_by(dispatch.Duty.cleaner)))
+        for i, d in enumerate(duties):
+            d.status = "On duty" if i < 2 else "Off duty"
+            d.floor = 1
+        for task in s.scalars(select(db.Task)):
+            task.cleaner = None
+        batch = [db.Task(room=101, kind="guest", description="Extra towels") for _ in range(6)]
+        s.add_all(batch)
+        s.flush()
+        s.add(dispatch.Handoff(task=batch[0].id, previous=duties[0].cleaner, owner=None, reason="Response overdue"))
+        db.balance(s, [t.id for t in batch])
+        owners = [t.cleaner for t in batch]
+        assert owners[0] == duties[1].cleaner
+        assert owners.count(duties[0].cleaner) == owners.count(duties[1].cleaner) == 3

@@ -247,6 +247,11 @@ def balance(s, task_ids=None):
     pending = list(s.scalars(pending_query.order_by(Task.id)))
     if not pending:
         return
+    if os.getenv("BUTLER_DEMO_SIZE") != "10":
+        from . import dispatch
+
+        dispatch.assign_pending(s, pending)
+        return
     # On ties prefer the cleaner whose most recent task is oldest.
     counts = {
         i: (n, last or 0)
@@ -260,24 +265,7 @@ def balance(s, task_ids=None):
             .group_by(Cleaner.id)
         )
     }
-    from . import dispatch
-
-    scaled = os.getenv("BUTLER_DEMO_SIZE") != "10"
     for task in pending:
-        if scaled:
-            dispatch.ticket(s, task)
-            missed = set(
-                s.scalars(
-                    select(dispatch.Handoff.previous).where(
-                        dispatch.Handoff.task == task.id,
-                        dispatch.Handoff.reason == "Response overdue",
-                    )
-                )
-            )
-            owner = dispatch.choose(s, task, missed)
-            if owner:
-                dispatch.move(s, task, owner, "Assigned")
-            continue
         if not counts:
             return
         owner = min(counts, key=lambda i: (counts[i], i))

@@ -1438,17 +1438,29 @@ def operations(
                 )
             ]
         )
-        floors = sorted({n // 100 for n, _, _ in rooms})
-        readiness = [
-            {
-                "floor": f,
-                "total": sum(n // 100 == f for n, _, _ in rooms),
-                "waiting": sum(
-                    n // 100 == f and a == today and st == "dirty" for n, st, a in rooms
-                ),
-            }
-            for f in floors
-        ]
+        if user.role in ("manager", "supervisor"):
+            history = dispatch.Handoff
+            start = now().replace(hour=0, minute=0, second=0, microsecond=0)
+            for previous, count in s.execute(
+                select(history.previous, func.count())
+                .where(history.reason == "Response overdue", history.at >= start)
+                .group_by(history.previous)
+            ):
+                if previous in team:
+                    team[previous]["timeouts"] = count
+        by_floor = {}
+        statuses = {"dirty": 0, "ready": 0, "occupied": 0}
+        for number, status, arrival in rooms:
+            floor = number // 100
+            counts = by_floor.setdefault(
+                floor, {"floor": floor, "total": 0, "arriving": 0, "waiting": 0}
+            )
+            counts["total"] += 1
+            statuses[status] = statuses.get(status, 0) + 1
+            if arrival == today:
+                counts["arriving"] += 1
+                counts["waiting"] += int(status == "dirty")
+        floors = sorted(by_floor)
         return {
             "reviews": s.scalar(
                 select(func.count())
@@ -1474,10 +1486,11 @@ def operations(
             )
             if user.role in ("manager", "supervisor")
             else 0,
-            "readiness": readiness,
+            "readiness": [by_floor[f] for f in floors],
+            "statuses": statuses,
             "total": len(rooms),
-            "floors": sorted({n // 100 for n, _, _ in rooms}),
-            "arrivals": sum(a == today and st == "dirty" for _, st, a in rooms),
+            "floors": floors,
+            "arrivals": sum(row["waiting"] for row in by_floor.values()),
             "team": [
                 p
                 for p in team.values()

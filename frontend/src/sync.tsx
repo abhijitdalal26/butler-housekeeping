@@ -3,6 +3,7 @@ import { api } from "./model";
 
 export function useSnapshot<T>(path: string | null) {
   const [data, setData] = useState<T>();
+  const [loadedPath, setLoadedPath] = useState<string>();
   const [updated, setUpdated] = useState<Date>();
   const [failure, setFailure] = useState("");
   const sequence = useRef(0);
@@ -16,6 +17,7 @@ export function useSnapshot<T>(path: string | null) {
       const result = await api(path);
       if (sequence.current !== id) return;
       setData(result);
+      setLoadedPath(path);
       setUpdated(new Date());
       setFailure("");
     } catch (error) {
@@ -54,7 +56,7 @@ export function useSnapshot<T>(path: string | null) {
       window.removeEventListener("online", reconnect);
     };
   }, [path, expired, refresh]);
-  return { data, setData, updated, failure, refresh };
+  return { data, setData, loadedPath, updated, failure, refresh };
 }
 
 export function LastUpdated({ at }: { at?: Date }) {
