@@ -1,3 +1,4 @@
+import { ShiftChart } from "./ShiftCharts";
 import { useEffect, useState } from "react";
 import {
   BedDouble,
@@ -13,11 +14,19 @@ import {
   CheckCircle2,
   ArrowUpRight,
 } from "lucide-react";
-import { api, role, Panel, initials } from "./model";
+import {
+  api,
+  role,
+  Panel,
+  initials,
+  employeeNumber,
+  matchesEmployee,
+} from "./model";
 import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
 
 type Job = {
+  turnover: boolean;
   instructions: string[];
   respondBy: string | null;
   priority: boolean;
@@ -40,6 +49,14 @@ type Person = {
   jobs: Job[];
 };
 type Summary = {
+  incoming: { id: string; room: number; message: string; at: string }[];
+  completed: {
+    id: number;
+    room: number;
+    label: string;
+    at: string;
+    by: string;
+  }[];
   reviews: number;
   approvals: number;
   statuses: Record<string, number>;
@@ -72,6 +89,21 @@ type Inventory = {
     arrival: boolean;
   }[];
 };
+function availability(p: Person) {
+  if (p.status !== "On duty") return p.status;
+  if (p.jobs.some((j) => j.started)) return "Working";
+  return p.jobs.length ? "Queued" : "Available";
+}
+const workFilters = [
+  "All work",
+  "Guest requests",
+  "Turnovers",
+  "Unassigned",
+  "Queued",
+  "In progress",
+  "Overdue",
+  "Need coverage",
+];
 const shifts = ["On duty", "On break", "Off duty", "Absent"];
 const elapsed = (start: string, now: number) =>
   Math.max(0, Math.floor((now - Date.parse(start)) / 60000));
@@ -97,6 +129,7 @@ export function Operations({
           : "Overview",
   );
   const [rosterFilter, setRosterFilter] = useState("");
+  const [workSearch, setWorkSearch] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
   const [floor, setFloor] = useState("");
   const [status, setStatus] = useState("");
@@ -113,7 +146,11 @@ export function Operations({
   const [confirmation, setConfirmation] = useState("");
   const [now, setNow] = useState(Date.now());
   const { data, refresh, failure, updated } = useSnapshot<Summary>(
-    active ? "operations" : null,
+    active
+      ? tab === "Activity"
+        ? "operations?activity=true"
+        : "operations"
+      : null,
   );
   const inventoryPath =
     active && tab === "Rooms"
@@ -180,8 +217,8 @@ export function Operations({
       (!rosterFilter ||
         (rosterFilter === "Follow up"
           ? followUp(p)
-          : p.status === rosterFilter)) &&
-      p.name.toLowerCase().includes(staffSearch.trim().toLowerCase()),
+          : p.status === rosterFilter || availability(p) === rosterFilter)) &&
+      matchesEmployee(p, staffSearch),
   );
   const onDuty = people.filter((p) => p.status === "On duty");
   const staff = new Map(people.map((p) => [p.id, p]));
@@ -193,7 +230,7 @@ export function Operations({
     ? ["My tasks"]
     : reception
       ? ["Rooms"]
-      : ["Overview", "Rooms", "Team"];
+      : ["Overview", "Activity", "Rooms", "Team"];
   function duty(p: Person) {
     return (
       <select
@@ -351,10 +388,18 @@ export function Operations({
               </option>
               {onDuty
                 .filter((p) => p.id !== j.owner)
-                .sort((a, b) => a.jobs.length - b.jobs.length)
+                .sort(
+                  (a, b) =>
+                    Number(availability(a) === "Working") -
+                      Number(availability(b) === "Working") ||
+                    a.jobs.length - b.jobs.length ||
+                    Math.abs(a.floor - Math.floor(j.room / 100)) -
+                      Math.abs(b.floor - Math.floor(j.room / 100)),
+                )
                 .map((p) => (
                   <option value={p.id} key={p.id}>
-                    {p.name} · Floor {p.floor} · {p.jobs.length}{" "}
+                    {p.name} · {employeeNumber(p.id)} · {availability(p)} ·
+                    Floor {p.floor} · {p.jobs.length}{" "}
                     {p.jobs.length === 1 ? "task" : "tasks"}
                   </option>
                 ))}
@@ -393,9 +438,10 @@ export function Operations({
     );
   }
   function showQueue(filter: string) {
+    setWorkSearch("");
+    setTab("Activity");
     setFilter(filter);
     setLimit(6);
-    document.getElementById("work-queue")?.scrollIntoView({ block: "nearest" });
   }
   const sorted = [...jobs].sort(
     (a, b) =>
@@ -404,10 +450,29 @@ export function Operations({
       Number(b.priority) - Number(a.priority) ||
       Date.parse(a.due) - Date.parse(b.due),
   );
-  const filtered = sorted.filter(
-    (j) =>
-      filter === "All work" || (filter === "Overdue" ? late(j) : needsHelp(j)),
-  );
+  const stage = (j: Job) =>
+    j.started ? "In progress" : j.owner ? "Queued" : "Unassigned";
+  const filtered = sorted.filter((j) => {
+    if (tab !== "Activity") return true;
+    const match =
+      filter === "All work" ||
+      filter === stage(j) ||
+      (filter === "Overdue" && late(j)) ||
+      (filter === "Need coverage" && needsHelp(j)) ||
+      (filter === "Guest requests" && !j.turnover) ||
+      (filter === "Turnovers" && j.turnover);
+    return (
+      match &&
+      [j.room, j.label, name(j.owner), j.owner && employeeNumber(j.owner)]
+        .join(" ")
+        .toLowerCase()
+        .includes(workSearch.trim().toLowerCase())
+    );
+  });
+  const countStaff = (label: string) =>
+    people.filter((p) => availability(p) === label).length;
+  const countStage = (label: string) =>
+    jobs.filter((j) => stage(j) === label).length;
   return (
     <div className="ops">
       <header>
@@ -440,7 +505,8 @@ export function Operations({
           <div>
             <small>
               {personal
-                ? "Housekeeping"
+                ? "Housekeeping " +
+                  (people[0] ? employeeNumber(people[0].id) : "")
                 : role === "manager"
                   ? "Manager dashboard"
                   : role === "supervisor"
@@ -474,11 +540,23 @@ export function Operations({
                 aria-current={t === tab ? "page" : undefined}
                 onClick={() => {
                   if (t === "Rooms") resetRooms();
+                  if (t === "Team") {
+                    setRosterFilter("");
+                    setStaffSearch("");
+                  }
+                  if (t === "Activity" || t === "Overview") {
+                    setWorkSearch("");
+                    setFilter("All work");
+                    setLimit(6);
+                  }
+                  setAssign(undefined);
                   setTab(t);
                 }}
               >
                 {t === "Overview" ? (
                   <LayoutDashboard />
+                ) : t === "Activity" ? (
+                  <Inbox />
                 ) : t === "Rooms" ? (
                   <BedDouble />
                 ) : (
@@ -599,30 +677,103 @@ export function Operations({
                     );
                   })}
                 </section>
+                <div className="shift-charts">
+                  <ShiftChart
+                    title="Rooms"
+                    rows={[
+                      ["Occupied", data.statuses.occupied, "#526c94"],
+                      ["Ready", data.statuses.ready, "#318163"],
+                      ["Dirty", data.statuses.dirty, "#bf643c"],
+                    ]}
+                    select={(label) => {
+                      resetRooms();
+                      setStatus(label.toLowerCase());
+                      setTab("Rooms");
+                    }}
+                  />
+                  <ShiftChart
+                    title="Housekeeping"
+                    ring
+                    rows={[
+                      ["Available", countStaff("Available"), "#24805f"],
+                      ["Working", countStaff("Working"), "#466aa4"],
+                      ["Queued", countStaff("Queued"), "#ba812f"],
+                      ["On break", countStaff("On break"), "#8661a8"],
+                      ["Off duty", countStaff("Off duty"), "#98a5a6"],
+                      ["Absent", countStaff("Absent"), "#bf4935"],
+                    ]}
+                    select={(label) => {
+                      setRosterFilter(label);
+                      setStaffSearch("");
+                      setTab("Team");
+                    }}
+                  />
+                  <ShiftChart
+                    title="Open tasks"
+                    rows={[
+                      ["Unassigned", countStage("Unassigned"), "#bf4935"],
+                      ["Queued", countStage("Queued"), "#ba812f"],
+                      ["In progress", countStage("In progress"), "#466aa4"],
+                    ]}
+                    select={showQueue}
+                  />
+                </div>
+              </>
+            )}
+            {(tab === "Overview" || tab === "Activity") && (
+              <>
                 <div className="op-overview">
                   <section className="op-panel" id="work-queue">
                     <div className="op-title">
                       <h2>
-                        Shift work queue{" "}
+                        {tab === "Overview"
+                          ? "Shift work queue"
+                          : "Hotel activity"}{" "}
                         <small>
                           {filtered.length}{" "}
                           {filtered.length === 1 ? "task" : "tasks"}
                         </small>
                       </h2>
-                      <select
-                        aria-label="Filter work"
-                        value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
-                      >
-                        {["All work", "Overdue", "Need coverage"].map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                      {tab === "Overview" ? (
+                        <button
+                          className="op-more"
+                          onClick={() => showQueue("All work")}
+                        >
+                          All activity <ChevronRight />
+                        </button>
+                      ) : (
+                        <select
+                          aria-label="Filter work"
+                          value={filter}
+                          onChange={(e) => setFilter(e.target.value)}
+                        >
+                          {workFilters.map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
+                    {tab === "Activity" && (
+                      <div className="op-filters">
+                        <input
+                          type="search"
+                          placeholder="Room, task, name or ID"
+                          aria-label="Search activity"
+                          value={workSearch}
+                          onChange={(e) => setWorkSearch(e.target.value)}
+                        />
+                        <button onClick={() => showQueue("Guest requests")}>
+                          Guest requests
+                        </button>
+                        <button onClick={() => showQueue("Overdue")}>
+                          Overdue
+                        </button>
+                      </div>
+                    )}
                     {(data.reviews > 0 || data.approvals > 0) && (
                       <div className="op-decisions">
                         <Inbox />
-                        <strong>Needs your decision</strong>
+                        <strong>Needs attention</strong>
                         {data.reviews > 0 && (
                           <button
                             onClick={() =>
@@ -639,7 +790,8 @@ export function Operations({
                               openDesk(undefined, { type: "approvals" })
                             }
                           >
-                            Decide on {data.approvals}{" "}
+                            {role === "supervisor" ? "View" : "Decide on"}{" "}
+                            {data.approvals}{" "}
                             {data.approvals === 1 ? "request" : "requests"}
                           </button>
                         )}
@@ -650,8 +802,8 @@ export function Operations({
                     ) : (
                       <p>
                         No tasks in this view.{" "}
-                        {filter !== "All work" && (
-                          <button onClick={() => setFilter("All work")}>
+                        {(filter !== "All work" || workSearch) && (
+                          <button onClick={() => showQueue("All work")}>
                             Show all work
                           </button>
                         )}
@@ -666,47 +818,97 @@ export function Operations({
                       </button>
                     )}
                   </section>
-                  <section className="op-panel">
-                    <div className="op-title">
-                      <h2>Floor readiness</h2>
-                      <small>{data.total} rooms</small>
-                    </div>
-                    <p className="op-caption">Today’s arrivals by floor</p>
-                    <div className="op-floors">
-                      {data.readiness?.map((f) => (
-                        <button
-                          key={f.floor}
-                          data-waiting={!!f.waiting}
-                          onClick={() => {
-                            setFloor(String(f.floor));
-                            setArrival(!!f.arriving);
-                            setStatus(f.waiting ? "dirty" : "");
-                            setPage(0);
-                            setQ("");
-                            setTab("Rooms");
-                          }}
-                        >
-                          <strong>Floor {f.floor}</strong>
-                          <span className="floor-track">
-                            <i
-                              style={{
-                                width: f.arriving
-                                  ? 100 * (1 - f.waiting / f.arriving) + "%"
-                                  : "0%",
-                              }}
-                            />
-                          </span>
-                          <small>
-                            {!f.arriving
-                              ? "No arrivals"
-                              : f.waiting
-                                ? f.waiting + " of " + f.arriving + " to clean"
-                                : "All ready"}
+                  {tab === "Activity" ? (
+                    <section className="op-panel">
+                      <h2>Latest requests</h2>
+                      <small>Current stays · latest six</small>
+                      {!data.incoming.length && <p>No recent requests.</p>}
+                      {data.incoming.map((c) => (
+                        <div key={c.id} className="op-person">
+                          <button
+                            onClick={() =>
+                              openDesk(c.room, { type: "detail", room: c.room })
+                            }
+                          >
+                            Room {c.room} <ArrowUpRight />
+                          </button>
+                          <small style={{ overflowWrap: "anywhere" }}>
+                            {new Date(c.at).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            · {c.message}
                           </small>
-                        </button>
+                        </div>
                       ))}
-                    </div>
-                  </section>
+                      <h2 style={{ marginTop: 24 }}>Completed today</h2>
+                      <small>Latest 12 completions</small>
+                      {!data.completed.length && <p>No completed tasks yet.</p>}
+                      {data.completed.map((c) => (
+                        <div key={c.id} className="op-person">
+                          <button
+                            onClick={() =>
+                              openDesk(c.room, { type: "detail", room: c.room })
+                            }
+                          >
+                            Room {c.room} <ArrowUpRight />
+                          </button>
+                          <small>
+                            {c.label} · {c.by} ·{" "}
+                            {new Date(c.at).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </small>
+                        </div>
+                      ))}
+                    </section>
+                  ) : (
+                    <section className="op-panel">
+                      <div className="op-title">
+                        <h2>Floor readiness</h2>
+                        <small>{data.total} rooms</small>
+                      </div>
+                      <p className="op-caption">Today’s arrivals by floor</p>
+                      <div className="op-floors">
+                        {data.readiness?.map((f) => (
+                          <button
+                            key={f.floor}
+                            data-waiting={!!f.waiting}
+                            onClick={() => {
+                              setFloor(String(f.floor));
+                              setArrival(!!f.arriving);
+                              setStatus(f.waiting ? "dirty" : "");
+                              setPage(0);
+                              setQ("");
+                              setTab("Rooms");
+                            }}
+                          >
+                            <strong>Floor {f.floor}</strong>
+                            <span className="floor-track">
+                              <i
+                                style={{
+                                  width: f.arriving
+                                    ? 100 * (1 - f.waiting / f.arriving) + "%"
+                                    : "0%",
+                                }}
+                              />
+                            </span>
+                            <small>
+                              {!f.arriving
+                                ? "No arrivals"
+                                : f.waiting
+                                  ? f.waiting +
+                                    " of " +
+                                    f.arriving +
+                                    " to clean"
+                                  : "All ready"}
+                            </small>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </div>
                 <section className="op-panel">
                   <h2>Recent handoffs</h2>
@@ -741,7 +943,7 @@ export function Operations({
                 </h2>
                 <div className="op-filters">
                   <input
-                    placeholder="Find housekeeper"
+                    placeholder="Name or employee ID"
                     aria-label="Find housekeeper"
                     value={staffSearch}
                     onChange={(e) => setStaffSearch(e.target.value)}
@@ -758,7 +960,7 @@ export function Operations({
                     <option value="Follow up">
                       Overdue or timed out ({people.filter(followUp).length})
                     </option>
-                    {shifts.map((s) => (
+                    {[...shifts, "Available", "Working", "Queued"].map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
@@ -794,10 +996,12 @@ export function Operations({
                       {duty(p)}
                     </div>
                     <small className="op-assignment">
-                      Floor {p.floor} ·{" "}
+                      {employeeNumber(p.id)} · Floor {p.floor} ·{" "}
                       {p.jobs.find((j) => j.started)
-                        ? "Working in " + p.jobs.find((j) => j.started)?.room
-                        : "No active task"}{" "}
+                        ? p.jobs.find((j) => j.started)?.label +
+                          " in " +
+                          p.jobs.find((j) => j.started)?.room
+                        : availability(p)}{" "}
                       · {p.jobs.filter((j) => !j.started).length} queued
                     </small>
                     {!!p.timeouts && (

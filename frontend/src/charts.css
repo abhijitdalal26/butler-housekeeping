@@ -1,0 +1,193 @@
+.shift-charts {
+  display: grid;
+  grid-template-columns: 1fr 1.24fr 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+.shift-chart {
+  background: white;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  padding: 16px 18px;
+  display: grid;
+  align-items: center;
+  grid-template-rows: auto 1fr;
+}
+.ops .shift-chart h2 {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 23px;
+  margin: 2px 0 6px;
+}
+.ops .shift-chart h2 small {
+  font:
+    500 13px "DM Sans Variable",
+    sans-serif;
+}
+.with-ring {
+  grid-template-columns: 40% 1fr;
+  gap: 0 12px;
+}
+.team-dial {
+  position: relative;
+  width: 100%;
+  max-width: 148px;
+  justify-self: center;
+}
+.ops .team-dial svg {
+  display: block;
+  transform: rotate(-90deg);
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke-width: 14;
+}
+.team-dial circle:not(:first-child) {
+  cursor: pointer;
+}
+.team-dial circle.active {
+  stroke-width: 18;
+}
+.team-dial div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.team-dial strong {
+  font: 500 34px var(--serif);
+}
+.team-dial small {
+  font-size: 12px;
+}
+.chart-list {
+  display: grid;
+  gap: 2px;
+}
+.chart-list button {
+  display: grid;
+  grid-template-columns: 88px 1fr 32px 13px;
+  gap: 7px;
+  text-align: left;
+  align-items: center;
+  padding: 6px 4px;
+  font-size: 14px;
+  border-radius: 5px;
+}
+.chart-list button.active,
+.chart-list button:hover {
+  background: #edf4ef;
+}
+.chart-list b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.chart-list button svg {
+  width: 13px;
+  height: 13px;
+  color: #63746e;
+}
+.with-ring button {
+  grid-template-columns: 9px 1fr auto 13px;
+  padding: 3px 4px;
+  font-size: 13px;
+}
+.with-ring button i {
+  height: 9px;
+  border-radius: 50%;
+}
+.chart-track {
+  background: #edf1ee;
+  border-radius: 8px;
+  height: 9px;
+  overflow: hidden;
+}
+.chart-track i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chart-track i {
+    transform-origin: left;
+    animation: reveal-bar 0.48s ease-out;
+    transition: width 0.4s;
+  }
+  .team-dial circle {
+    transition:
+      stroke-width 0.2s,
+      stroke-dasharray 0.45s,
+      stroke-dashoffset 0.45s;
+  }
+  .team-dial svg {
+    animation: reveal-ring 0.55s ease-out;
+  }
+  @keyframes reveal-bar {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes reveal-ring {
+    from {
+      transform: rotate(-120deg);
+      opacity: 0;
+    }
+  }
+}
+@media (max-width: 1060px) {
+  .shift-charts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .shift-chart.with-ring {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+}
+@media (max-width: 650px) {
+  .shift-charts {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .shift-chart {
+    padding: 13px;
+  }
+  .with-ring button {
+    padding-block: 6px;
+  }
+  .ops nav > button {
+    padding-inline: 6px;
+  }
+  .ops nav > button svg {
+    display: none;
+  }
+  .ops nav > button {
+    font-size: 13px;
+  }
+}
+@media (min-width: 791px) {
+  .ops .op-metrics button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .ops .op-metrics strong {
+    font-size: 30px;
+  }
+  .ops .op-metrics button > svg {
+    width: 19px;
+    height: 19px;
+  }
+  .ops .op-metrics span {
+    flex: 1;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .ops .op-metrics span svg {
+    flex-shrink: 0;
+  }
+}

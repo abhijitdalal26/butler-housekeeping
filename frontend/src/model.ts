@@ -248,3 +248,10 @@ export const initials = (name: string) =>
     .split(" ")
     .map((w) => w[0])
     .join("");
+
+export const employeeNumber = (id: number) => "HK-" + String(id).padStart(3,"0");
+export function matchesEmployee(p: {id:number; name:string}, input:string) {
+  const q = input.trim().toLowerCase();
+  if (/^(hk-?)?\d+$/.test(q)) return p.id === Number(q.replace(/^hk-?/,""));
+  return p.name.toLowerCase().includes(q) || employeeNumber(p.id).toLowerCase().includes(q);
+}

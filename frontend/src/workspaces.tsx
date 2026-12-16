@@ -20,7 +20,7 @@ import {
   api,
   Board,
   role,
-  cleanerPath,
+  cleanerPath, employeeNumber, matchesEmployee,
   selectCleaner,
   stay,
   initials,
@@ -101,7 +101,7 @@ type TeamCard = {
   priority?: boolean;
   finished?: string;
 };
-type Roster = Pick<Board, "cleaners" | "team"> & { completed: TeamCard[] };
+type Roster = Pick<Board, "cleaners" | "team"> & { duties: Record<number,string>; completed: TeamCard[] };
 
 export function Picker({ children }: { children: React.ReactNode }) {
   const [selected, setSelected] = useState(false);
@@ -111,7 +111,9 @@ export function Picker({ children }: { children: React.ReactNode }) {
   );
   const people = data?.cleaners;
   const [search, setSearch] = useState("");
-  const matches = people?.filter(person=>person.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const [all,setAll] = useState(false);
+  const matches = people?.filter(person=>matchesEmployee(person,search));
+  const visible = all || search.trim() ? matches : matches?.slice(0,4);
   useEffect(() => {
     if (people && selectCleaner(people)) setSelected(true);
   }, [people]);
@@ -145,22 +147,24 @@ export function Picker({ children }: { children: React.ReactNode }) {
           </button>
         )}
         <div className="profile-search">
-          <input type="search" aria-label="Find your profile" placeholder="Find your profile by name" value={search} onChange={e=>setSearch(e.target.value)}/>
+          <input type="search" aria-label="Find your profile" placeholder="Name or ID (HK-001)" value={search} onChange={e=>setSearch(e.target.value)}/>
           <a href="#team-overview">Team overview</a>
         </div>
         {matches?.length===0 && <p>No matching profiles. <button onClick={()=>setSearch("")}>Clear search</button></p>}
         <div className="profiles">
-          {people ? matches?.map((c) => (
-            <a key={c.id} className="profile" target="_blank" rel="noopener" href={cleanerPath(c, people)}>
+          {people ? visible?.map((c) => (
+            <a key={c.id} className="profile" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
               <span>
                 {c.name}
-                <small>{data?.team?.find((p) => p.id === c.id)?.jobs.length ?? 0} open</small>
+                <small>{employeeNumber(c.id)} · {data?.duties[c.id]}</small>
+                <small>{data?.team?.find(p=>p.id===c.id)?.jobs.length ?? 0} open</small>
               </span>
               <ChevronRight />
             </a>
           )) : "Loading team…"}
         </div>
+        {!search.trim() && people && people.length > 4 && <button className="op-more" onClick={()=>setAll(!all)}>{all?"Show fewer profiles":"Show all "+people.length+" profiles"}</button>}
         {data && (
           <section id="team-overview" className="team-overview">
             <div className="team-heading">

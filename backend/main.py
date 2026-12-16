@@ -119,6 +119,9 @@ def enter(
             ]
             return {
                 "cleaners": cleaners,
+                "duties": {
+                    d.cleaner: d.status for d in s.scalars(select(dispatch.Duty))
+                },
                 "team": list(team.values()),
                 "completed": completed,
             }
@@ -1347,6 +1350,7 @@ def run_dispatch():
 @app.get("/api/operations")
 def operations(
     user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")],
+    activity: bool = False,
 ):
     db.refresh_arrivals(now().date())
     if os.getenv("VERCEL"):
@@ -1400,6 +1404,7 @@ def operations(
             job = {
                 "id": task.id,
                 "room": task.room,
+                "turnover": task.kind == "turnover",
                 "label": task.description
                 if user.role != "reception"
                 else team_label(task),
@@ -1438,12 +1443,44 @@ def operations(
                 )
             ]
         )
+        completed = []
+        incoming = []
+        if activity and user.role in ("manager", "supervisor"):
+            incoming = [
+                {"id": key, "room": room, "message": message[:100], "at": created}
+                for key, room, message, created in s.execute(
+                    select(Request.id, Request.room, Request.message, Request.created)
+                    .join(Room, Room.number == Request.room)
+                    .where(Request.stay == Room.stay)
+                    .order_by(Request.created.desc(), Request.id.desc())
+                    .limit(6)
+                )
+            ]
+            midnight = datetime.combine(today, time.min, tzinfo=db.zone)
+            completed = [
+                {
+                    "id": t.id,
+                    "room": t.room,
+                    "label": team_label(t),
+                    "at": t.closed,
+                    "by": team[t.cleaner]["name"]
+                    if role == "cleaner" and t.cleaner in team
+                    else role.capitalize(),
+                }
+                for t, role in s.execute(
+                    select(Task, db.JobCompletion.role)
+                    .join(db.JobCompletion, db.JobCompletion.task == Task.id)
+                    .where(Task.closed >= midnight)
+                    .order_by(Task.closed.desc(), Task.id.desc())
+                    .limit(12)
+                )
+            ]
         if user.role in ("manager", "supervisor"):
+            midnight = datetime.combine(today, time.min, tzinfo=db.zone)
             history = dispatch.Handoff
-            start = now().replace(hour=0, minute=0, second=0, microsecond=0)
             for previous, count in s.execute(
                 select(history.previous, func.count())
-                .where(history.reason == "Response overdue", history.at >= start)
+                .where(history.reason == "Response overdue", history.at >= midnight)
                 .group_by(history.previous)
             ):
                 if previous in team:
@@ -1486,6 +1523,8 @@ def operations(
             )
             if user.role in ("manager", "supervisor")
             else 0,
+            "completed": completed,
+            "incoming": incoming,
             "readiness": [by_floor[f] for f in floors],
             "statuses": statuses,
             "total": len(rooms),

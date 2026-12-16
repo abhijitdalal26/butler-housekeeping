@@ -998,6 +998,11 @@ a.whatsapp {
   margin: 16px 0;
 }
 .profile-search input {
+  border:1px solid #c6d5cf;
+  border-radius:9px;
+  padding:10px 12px;
+  min-height:44px;
+  background:#fff;
   flex: 1;
   min-width: 190px;
 }

@@ -1328,3 +1328,14 @@ def test_batch_assignment_and_floor_totals(client, monkeypatch):
         owners = [t.cleaner for t in batch]
         assert owners[0] == duties[1].cleaner
         assert owners.count(duties[0].cleaner) == owners.count(duties[1].cleaner) == 3
+
+
+def test_activity_feed_access(client):
+    summary = client.get("/api/operations").json()
+    assert summary["incoming"] == []
+    url = "/api/operations?activity=true"
+    assert client.get(url).json()["incoming"]
+    assert client.get(url, headers=identity(client,"supervisor")).json()["incoming"]
+    for role in ("reception","cleaner?cleaner=1"):
+        feed = client.get(url, headers=identity(client, role)).json()
+        assert feed["incoming"] == feed["completed"] == []
