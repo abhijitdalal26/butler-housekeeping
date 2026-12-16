@@ -252,7 +252,24 @@ def balance(s, task_ids=None):
             .group_by(Cleaner.id)
         )
     }
+    from . import dispatch
+
+    scaled = os.getenv("BUTLER_DEMO_SIZE") != "10"
     for task in pending:
+        if scaled:
+            dispatch.ticket(s, task)
+            missed = set(
+                s.scalars(
+                    select(dispatch.Handoff.previous).where(
+                        dispatch.Handoff.task == task.id,
+                        dispatch.Handoff.reason == "Response overdue",
+                    )
+                )
+            )
+            owner = dispatch.choose(s, task, missed)
+            if owner:
+                dispatch.move(s, task, owner, "Assigned")
+            continue
         if not counts:
             return
         owner = min(counts, key=lambda i: (counts[i], i))
@@ -287,6 +304,9 @@ def seed(*, reset_demo=False):
             )
             s.add_all(Workspace(role="cleaner", cleaner=i) for i in range(1, 5))
         if s.scalar(select(Room).limit(1)):
+            from . import dispatch
+
+            dispatch.expand(s)
             balance(s)
             return
         s.add_all(
@@ -346,4 +366,7 @@ def seed(*, reset_demo=False):
                         source=req.id, description="Skip cleaning today", expires=today
                     )
                 )
+        from . import dispatch
+
+        dispatch.expand(s)
         balance(s)

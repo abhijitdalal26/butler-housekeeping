@@ -195,7 +195,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
   const res = await fetch("/api/" + path, {
     cache: "no-store",
     method:
-      path === "board" ||
+      path === "board" || path === "operations" || path.startsWith("inventory?") ||
       path.startsWith("history?") ||
       path.startsWith("manager/requests?") ||
       path.startsWith("demo/") ||

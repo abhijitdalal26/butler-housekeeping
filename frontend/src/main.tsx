@@ -37,6 +37,7 @@ import { api, applyEdit, Board, Room, RoomEdit, Panel, Run, initials } from "./m
 import { ManagerChat } from "./ManagerChat";
 import { RequestHistory } from "./RequestHistory";
 import { JobHistory } from "./history";
+import { Operations } from "./Operations";
 import { Panels } from "./forms";
 
 const groups = [
@@ -45,7 +46,11 @@ const groups = [
   ["ready", "Ready", CircleCheck],
 ] as const;
 
-function App() {
+function Staff() {
+  const [desk, setDesk] = useState<{room?:number; panel?:Panel} | null>(null);
+  return desk ? <App initial={desk.room} initialPanel={desk.panel} back={() => setDesk(null)}/> : <Operations openDesk={(room,panel)=>setDesk({room,panel})}/>;
+}
+function App({initial,initialPanel,back}:{initial?:number;initialPanel?:Panel;back:()=>void}) {
   const { data, setData, updated, failure: stale, refresh } = useSnapshot<Board>("board");
   const [pending, setPending] = useState<RoomEdit[]>([]);
   // Polls can still update unrelated rooms while a write is in flight.
@@ -57,8 +62,8 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [receipt, setReceipt] = useState<Panel | null>(null);
-  const [search, setSearch] = useState("");
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [search, setSearch] = useState(initial ? String(initial) : "");
+  const [panel, setPanel] = useState<Panel | null>(initialPanel??null);
   const [selectedStatus, selectStatus] = useState<Room["status"]>("dirty");
   const [mobile, setMobile] = useState(
     () => window.matchMedia("(max-width: 790px)").matches,
@@ -236,7 +241,7 @@ function App() {
           <Back />
         </div>
       </header>
-      <main className="wrap">
+      <main className="wrap"><button onClick={back}>Back to operations</button>
         {role !== "cleaner" && (
           <div className="title">
             <h1>
@@ -718,9 +723,9 @@ createRoot(document.getElementById("root")!).render(
     <Guest />
   ) : role === "cleaner" ? (
     <Picker>
-      <App />
+      <Staff />
     </Picker>
   ) : (
-    <App />
+    <Staff />
   ),
 );

@@ -9,6 +9,7 @@ from backend import ai, db, main
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setenv("BUTLER_DEMO_SIZE", "10")
     schema = "test_" + uuid4().hex
     engine = db.engine
     with engine.begin() as con:
@@ -1166,3 +1167,48 @@ def test_dispatch_rejects_stale_batch_and_guest_tasks(client):
         s.get(db.Task, a["task"]).cleaner = None
     assert client.post(url, json={"targets": [a]}).is_success
     assert room(client, 103)["tasks"][0]["cleaner"]
+
+
+def test_shift_dispatch_and_inventory(client):
+    from datetime import timedelta
+
+    from sqlalchemy.orm import Session
+
+    from backend import dispatch
+
+    summary = client.get("/api/operations").json()
+    job = next(job for job in summary["jobs"] if job["owner"])
+    owner, key = job["owner"], job["id"]
+    with Session(db.engine) as s, s.begin():
+        clock = dispatch.ticket(s, s.get(db.Task, key))
+        due = clock.due
+        clock.offered = db.now() - timedelta(minutes=20)
+        dispatch.dispatch(s)
+    moved = next(
+        j for j in client.get("/api/operations").json()["jobs"] if j["id"] == key
+    )
+    assert moved["owner"] != owner and moved["owner"]
+    assert moved["due"] == due.isoformat()
+    assert (
+        client.post(
+            f"/api/tasks/{key}/start",
+            headers=identity(client, f"cleaner?cleaner={owner}"),
+        ).status_code
+        == 403
+    )
+    assert client.post(f"/api/tasks/{key}/start").is_success
+    assert client.post(
+        f"/api/team/{moved['owner']}/duty", json={"status": "Off duty"}
+    ).is_success
+    after = client.get("/api/operations").json()
+    assert next(j for j in after["jobs"] if j["id"] == key)["owner"] == moved["owner"]
+    assert after["changes"]
+    assert client.get("/api/inventory?q=103").json()["total"] == 1
+    assert (
+        client.post(
+            f"/api/team/{owner}/duty",
+            headers=identity(client, "reception"),
+            json={"status": "Absent"},
+        ).status_code
+        == 403
+    )

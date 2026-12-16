@@ -2,7 +2,7 @@
 
 [Open the live dashboard](https://butlerboard.vercel.app/) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
 
-Butler Housekeeping is a mobile-friendly dashboard for ten fictional hotel rooms. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
+Butler Housekeeping is a mobile-friendly dashboard for 500 fictional hotel rooms across 10 floors with 40 housekeepers. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
 
 **Public demo.** Anyone can select a staff role, including manager, and change shared data. Use fictional requests only.
 
@@ -173,9 +173,9 @@ Staff can inspect rooms, assign a housekeeper, mark cleaning complete and check 
 
 ### How automatic assignment works
 
-Every new delivery or cleaning task goes to the housekeeper with the fewest open tasks. For example, if Maya has three jobs, Noah has one, Elena has two and Sam has four, Noah receives the next job. The system counts each new assignment before allocating the next task.
+The dispatcher compares on-duty staff using estimated work minutes and floor distance. A turnover counts as 30 minutes and a delivery as five. The demo allows five minutes to accept an assignment, 15 minutes for guest service and 90 minutes for a turnover. Set ACK_MINUTES, GUEST_TARGET_MINUTES and TURNOVER_TARGET_MINUTES to adjust those defaults.
 
-When workloads match, the housekeeper whose most recent task has the oldest ID goes first. Housekeeper ID breaks any remaining tie. PostgreSQL serializes simultaneous allocations. Supervisors can select the assigned name to compare open counts and reassign a job. New assignments leave existing work in place.
+Unstarted work can move after a missed response, a duty change or a projected delay. The original service deadline travels with the task. A supervisor confirms handoffs for active work. Review the shift queue and recent handoffs in Overview. The local app checks every 30 seconds. On Vercel, dashboard reads trigger checks at most once every 45 seconds. The scheduled GitHub workflow requests a check every five minutes and can be delayed. Configure BUTLER_DISPATCH_SECRET on GitHub to match CRON_SECRET on Vercel.
 
 ### What the AI, supervisor and manager decide
 
@@ -209,4 +209,4 @@ To try **manual escalation**, choose **Log Guest Request → Unclear** on the ma
 
 The role picker makes the assignment easy to explore without a login. A real hotel would authenticate employees, restrict access to their assigned roles and verify guest identity. Anyone holding a valid stay link can see requests sent through it, so reception should share it privately and issue a new QR code for each stay.
 
-The demo assumes all four housekeepers are on duty and every task takes equal effort. A production scheduler would also consider shifts, breaks, floor assignments and expected cleaning time. The English routing rules cover common examples and can miss unusual phrasing. Staff review remains important for ambiguous requests and provider failures.
+Duty status is recorded manually and persists until changed. The English routing rules cover common examples and can miss unusual phrasing. Staff review remains important for ambiguous requests and provider failures.

@@ -1,0 +1,15 @@
+name: Housekeeping deadline check
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check overdue assignments
+        env:
+          DISPATCH_SECRET: ${{ secrets.BUTLER_DISPATCH_SECRET }}
+        run: curl --fail --silent --show-error --max-time 50 -H "Authorization:Bearer $DISPATCH_SECRET" https://butlerboard.vercel.app/api/dispatch/tick

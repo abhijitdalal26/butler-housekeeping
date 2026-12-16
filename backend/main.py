@@ -1,5 +1,8 @@
+import asyncio
+import logging
 import os
 import re
+import secrets
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -10,17 +13,38 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
-from sqlalchemy import func, select, text
+from sqlalchemy import String, func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, db, manager
+from . import ai, db, dispatch, manager
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
 
 
 @asynccontextmanager
 async def startup(app):
     db.seed()
-    yield
+
+    async def monitor():
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await asyncio.to_thread(run_dispatch)
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Housekeeping dispatch tick failed"
+                )
+
+    monitor_task = (
+        None
+        if os.getenv("VERCEL") or os.getenv("BUTLER_DEMO_SIZE") == "10"
+        else asyncio.create_task(monitor())
+    )
+    try:
+        yield
+    finally:
+        if monitor_task:
+            monitor_task.cancel()
+            await asyncio.gather(monitor_task, return_exceptions=True)
 
 
 app = FastAPI(lifespan=startup)
@@ -595,12 +619,11 @@ def assign(id: int, data: Assignment, version: int | None = None):
         if not s.get(Cleaner, data.cleaner):
             raise HTTPException(404, "Cleaner not found.")
         s.execute(text("select pg_advisory_xact_lock(11283)"))
+        duty = s.get(dispatch.Duty, data.cleaner)
+        if duty and duty.status != "On duty":
+            conflict("Choose an on-duty housekeeper.")
         if task.cleaner != data.cleaner:
-            if task.origin is None:
-                task.origin = db.TaskOrigin()
-            task.origin.assignment = (
-                "reassigned" if task.cleaner is not None else "manual"
-            )
+            dispatch.move(s, task, data.cleaner, "Staff reassignment")
             progress = s.get(db.WorkStarted, task.id)
             if progress:
                 s.delete(progress)
@@ -621,6 +644,18 @@ def start_task(
             raise HTTPException(403, "Only start work assigned to you.")
         if s.get(db.WorkStarted, id):
             conflict("This task is already in progress.")
+        s.execute(text("select pg_advisory_xact_lock(11283)"))
+        duty = s.get(dispatch.Duty, task.cleaner)
+        if duty and duty.status != "On duty":
+            conflict("Start your shift first.")
+        if s.scalar(
+            select(Task.id)
+            .join(db.WorkStarted)
+            .where(Task.cleaner == task.cleaner, Task.closed.is_(None))
+            .limit(1)
+        ):
+            conflict("Finish your current task before starting another.")
+        dispatch.ticket(s, task).acknowledged = True
         s.add(db.WorkStarted(task=id))
         db.guest_update(s, task.source, "In progress")
         return {"status": "started"}
@@ -1090,7 +1125,7 @@ class Dispatch(BaseModel, extra="forbid"):
 
 
 @app.post("/api/manager/dispatch", dependencies=[allow()])
-def dispatch(data: Dispatch):
+def prioritize_jobs(data: Dispatch):
     # Lock in room order. A stale batch must never change a later stay or partial list.
     with Session(db.engine) as s, s.begin():
         jobs = []
@@ -1174,6 +1209,196 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
         "targets": manager.cleaning_targets(query, snapshot),
         "time": now().strftime("%H:%M"),
     }
+
+
+class DutyChange(BaseModel):
+    status: Literal["On duty", "On break", "Off duty", "Absent"]
+
+
+@app.post("/api/team/{cleaner}/duty")
+def duty_change(
+    cleaner: int,
+    data: DutyChange,
+    user: Annotated[db.Workspace, allow("supervisor", "cleaner")],
+):
+    if user.role == "cleaner" and user.cleaner != cleaner:
+        raise HTTPException(403, "Choose your own shift.")
+    with Session(db.engine) as s, s.begin():
+        s.execute(text("select pg_advisory_xact_lock(11283)"))
+        duty = s.get(dispatch.Duty, cleaner)
+        if not duty:
+            raise HTTPException(404, "Unknown housekeeper.")
+        duty.status = data.status
+        dispatch.dispatch(s)
+    return {"ok": True}
+
+
+@app.post("/api/tasks/{id}/acknowledge")
+def acknowledge(id: int, user: Annotated[db.Workspace, allow("cleaner")]):
+    with Session(db.engine) as s, s.begin():
+        task, _ = task_room(s, id, None)
+        if not task.cleaner or (
+            user.role == "cleaner" and user.cleaner != task.cleaner
+        ):
+            raise HTTPException(403, "This assignment has changed.")
+        dispatch.ticket(s, task).acknowledged = True
+    return {"ok": True}
+
+
+@app.get("/api/dispatch/tick")
+def dispatch_tick(authorization: str = Header(default="")):
+    secret = os.getenv("CRON_SECRET")
+    if not secret or not secrets.compare_digest(authorization, "Bearer " + secret):
+        raise HTTPException(403, "Scheduler authentication required.")
+    run_dispatch()
+    return {"ok": True}
+
+
+def run_dispatch():
+    with Session(db.engine) as s, s.begin():
+        dispatch.dispatch(s)
+
+
+@app.get("/api/operations")
+def operations(
+    user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")],
+):
+    db.refresh_arrivals(now().date())
+    if os.getenv("VERCEL"):
+        dispatch.tick_if_due()
+    with Session(db.engine) as s:
+        today = now().date()
+        rooms = s.execute(select(Room.number, Room.status, Room.arrival)).all()
+        people = s.execute(select(Cleaner, dispatch.Duty).join(dispatch.Duty)).all()
+        team = {
+            c.id: {
+                "id": c.id,
+                "name": c.name,
+                "floor": d.floor,
+                "status": d.status,
+                "jobs": [],
+            }
+            for c, d in people
+        }
+        jobs = []
+        for task, clock, started, version in s.execute(
+            select(Task, dispatch.Ticket, db.WorkStarted.at, Room.version)
+            .join(Room, Room.number == Task.room)
+            .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
+            .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
+            .where(Task.closed.is_(None))
+            .order_by(Task.id)
+        ):
+            if user.role == "cleaner" and task.cleaner != user.cleaner:
+                continue
+            job = {
+                "id": task.id,
+                "room": task.room,
+                "label": team_label(task),
+                "owner": task.cleaner,
+                "started": started,
+                "version": version,
+                "opened": clock.opened if clock else None,
+                "due": clock.due if clock else None,
+                "ack": bool(clock and clock.acknowledged),
+            }
+            jobs.append(job)
+            if task.cleaner in team:
+                team[task.cleaner]["jobs"].append(job)
+        changes = (
+            []
+            if user.role in ("cleaner", "reception")
+            else [
+                {
+                    "room": room,
+                    "reason": h.reason,
+                    "previous": h.previous,
+                    "owner": h.owner,
+                    "at": h.at,
+                }
+                for h, room in s.execute(
+                    select(dispatch.Handoff, Task.room)
+                    .join(Task, Task.id == dispatch.Handoff.task)
+                    .where(dispatch.Handoff.previous.is_not(None))
+                    .order_by(dispatch.Handoff.id.desc())
+                    .limit(12)
+                )
+            ]
+        )
+        floors = sorted({n // 100 for n, _, _ in rooms})
+        readiness = [
+            {
+                "floor": f,
+                "total": sum(n // 100 == f for n, _, _ in rooms),
+                "waiting": sum(
+                    n // 100 == f and a == today and st == "dirty" for n, st, a in rooms
+                ),
+            }
+            for f in floors
+        ]
+        return {
+            "reviews": s.scalar(
+                select(func.count())
+                .select_from(Request)
+                .where(Request.status == "review")
+            )
+            if user.role in ("manager", "supervisor")
+            else 0,
+            "approvals": s.scalar(
+                select(func.count())
+                .select_from(db.Escalation)
+                .where(db.Escalation.decision.is_(None))
+            )
+            if user.role in ("manager", "supervisor")
+            else 0,
+            "readiness": readiness,
+            "total": len(rooms),
+            "floors": sorted({n // 100 for n, _, _ in rooms}),
+            "arrivals": sum(a == today and st == "dirty" for _, st, a in rooms),
+            "team": [
+                p
+                for p in team.values()
+                if user.role != "cleaner" or p["id"] == user.cleaner
+            ],
+            "jobs": jobs,
+            "changes": changes,
+        }
+
+
+@app.get("/api/inventory")
+def inventory(
+    user: Annotated[db.Workspace, allow("supervisor", "reception")],
+    q: str = "",
+    floor: int = 0,
+    status: str = "",
+    arrivals: bool = False,
+    page: int = 0,
+):
+    with Session(db.engine) as s:
+        query = select(Room)
+        if q:
+            query = query.where(Room.number.cast(String).contains(q))
+        if floor:
+            query = query.where(Room.number.between(floor * 100, floor * 100 + 99))
+        if status:
+            query = query.where(Room.status == status)
+        if arrivals:
+            query = query.where(Room.arrival == now().date())
+        total = s.scalar(select(func.count()).select_from(query.subquery()))
+        return {
+            "total": total,
+            "rooms": [
+                {
+                    "number": r.number,
+                    "status": r.status,
+                    "category": r.category,
+                    "arrival": r.arrival == now().date(),
+                }
+                for r in s.scalars(
+                    query.order_by(Room.number).offset(max(page, 0) * 20).limit(20)
+                )
+            ],
+        }
 
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"

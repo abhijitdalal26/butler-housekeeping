@@ -1,0 +1,246 @@
+.ops main {
+  padding-bottom: 60px;
+}
+.op-heading,
+.op-title,
+.ops nav,
+.op-filters,
+.op-actions,
+.op-time span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.op-heading,
+.op-title {
+  justify-content: space-between;
+}
+.op-heading {
+  padding: 38px 0 18px;
+}
+.ops h1,
+.ops h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  margin: 6px 0;
+}
+.ops h1 {
+  font-size: clamp(32px, 4vw, 52px);
+}
+.ops h2 {
+  font-size: 28px;
+}
+.ops small {
+  display: block;
+  color: #52635c;
+}
+.ops nav {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.ops nav button {
+  padding: 12px 18px;
+}
+.ops nav [aria-current] {
+  border-bottom: 3px solid var(--ink);
+}
+.op-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.op-metrics button,
+.op-panel {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.op-metrics button {
+  padding: 20px;
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+  color: var(--ink);
+}
+.op-metrics button:first-child {
+  background: #183f34;
+  color: white;
+}
+.op-metrics strong {
+  font: 44px var(--serif);
+}
+.op-metrics span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.op-panel {
+  padding: 20px 24px;
+  margin-top: 18px;
+}
+.op-job,
+.op-room {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(150px, 1.3fr) minmax(160px, 1fr) minmax(
+      100px,
+      0.6fr
+    );
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.op-job small,
+.op-person small {
+  margin-top: 5px;
+}
+.op-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.op-time i {
+  display: block;
+  height: 4px;
+  max-width: 210px;
+  background: #e4ece6;
+  margin: 7px 0;
+}
+.op-time b {
+  display: block;
+  height: 100%;
+  background: #52836c;
+  transition: width 1s linear;
+}
+.op-time.late {
+  color: #993c23;
+}
+.op-time.late b {
+  background: #b65034;
+}
+.op-person {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ops select,
+.op-filters input:not([type="checkbox"]) {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.op-room {
+  grid-template-columns: 1fr 1fr 1fr auto auto;
+}
+.op-room b {
+  text-transform: capitalize;
+}
+.op-filters {
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.ops .op-panel > .op-title:last-child {
+  margin-top: 15px;
+}
+@media (max-width: 700px) {
+  .op-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .op-job {
+    grid-template-columns: 1fr auto;
+  }
+  .op-time {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .op-job > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .op-room span {
+    display: none;
+  }
+  .op-room {
+    grid-template-columns: 1fr auto auto;
+  }
+  .op-heading {
+    flex-wrap: wrap;
+  }
+  .op-panel {
+    padding: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-time b {
+    transition: none;
+  }
+}
+.op-floors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 15px;
+}
+.op-floors button {
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  background: #f2f5f0;
+  padding: 12px;
+  border-radius: 8px;
+}
+.op-more {
+  margin-top: 12px;
+}
+.ops select,
+.op-filters input {
+  width: auto;
+  max-width: 100%;
+}
+.op-title h2 {
+  flex-shrink: 0;
+}
+.op-job select {
+  min-width: 0;
+}
+.op-filters button,
+.op-actions button {
+  background: #e3eee7;
+  color: #183f34;
+  padding: 9px 12px;
+  border-radius: 7px;
+}
+.op-filters button:hover,
+.op-actions button:hover {
+  background: #c9e2d3;
+}
+.op-metrics button:hover,
+.op-room:hover {
+  box-shadow: 0 2px 8px #183f3426;
+}
+.op-time span {
+  gap: 5px;
+}
+@media (max-width: 700px) {
+  .op-title,
+  .op-actions {
+    flex-wrap: wrap;
+  }
+  .op-job {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .op-job select,
+  .op-time {
+    grid-column: 1/-1;
+  }
+  .op-metrics button {
+    padding: 12px;
+  }
+  .ops .bar {
+    gap: 10px;
+  }
+  .op-time span {
+    font-size: 12px;
+  }
+}
