@@ -11,7 +11,7 @@ Butler Housekeeping is a mobile-friendly dashboard for 500 fictional hotel rooms
 1. Open **Rooms** and select **Today**. Of 32 arrivals, 12 need cleaning. Open room 411 to prioritize its turnover.
 2. Check Jordan into ready room 104. Open the guest link, choose **Water bottle**, and send.
 3. Open room 104 as manager. Select the assigned housekeeper and choose Priya Roy (HK-025).
-4. Switch to housekeeping, open Priya’s queue and select **Accept**, **Start**, then **Finish**. Check the guest conversation.
+4. Switch to housekeeping, open Priya’s queue and select **Start**, then **Complete**. Check the guest conversation.
 5. Check out room 104. The stay link expires and a new turnover appears. Mark it cleaned to make the room ready again.
 
 ## Technical overview
@@ -94,7 +94,7 @@ The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. 
 
 The board is organized around the decisions staff make during a shift.
 
-- **Manager.** Start on Overview for arrivals, approvals, overdue work and coverage gaps. Open Staffing to see availability and missed responses, or Requests to follow a guest message.
+- **Manager.** Start on Overview for arrivals, approvals, overdue work and coverage gaps. Open Staffing to see availability and inactivity, or Requests to follow a guest message.
 - **Supervisor.** Choose **Switch role** and open **Supervisor**. Use Team to change duty status and Activity to assign or transfer tasks. The shift queue links to requests awaiting review.
 - **See priorities.** Select an overview count to open matching work. Rooms has a searchable grid and list with floor, date and status filters.
 - **Act on a room.** Supervisors can open a dirty room to see its housekeeper and select **Mark cleaned**. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
@@ -168,9 +168,9 @@ Each entry shows the room, task, start time and duration when available, finish 
 1. **Reception checks in a guest.** Choose a Ready room, select **Check in**, enter a fictional first name and confirm. The name appears on the welcome panel and guest page. The QR code contains only the stay link. The demo does not collect phone numbers or email addresses. For an existing stay, select **Guest link** in Reception.
 2. **Reception shares access.** On supported phones, tap **Share QR + message** and choose WhatsApp. Check that the caption includes the private link. If the app drops it, use **Copy welcome message** and paste it into the chat. **WhatsApp · text + link** works without image sharing. Staff can also show the QR code or copy just the link. Choose the recipient, check the name and room, then send manually. The draft includes the private stay link. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Clean my room**, then send. Each service becomes a separate task. Guests can also type **Skip cleaning today** to record a dated instruction.
-4. **Housekeeping delivers.** The system assigns a housekeeper automatically. Open the assigned housekeeper’s profile. Tap **Accept**, **Start**, then **Finish** after delivery. The room stays occupied.
+4. **Housekeeping delivers.** The system assigns a housekeeper automatically. Open the assigned housekeeper’s profile. Tap **Start**, then **Complete** after delivery. The room stays occupied.
 5. **The guest checks progress.** Requests appear immediately in a single chat. Clarifications and progress appear inline. When the last task finishes, a dated event places the completion message in the chat alongside a quote of the original request. Reopen the stay link to see it again. Staff names, escalation reasons and internal decision notes stay off this page.
-6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the housekeeper taps **Start cleaning** and then **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
+6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the housekeeper taps **Start** and then **Complete**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
 
 ### Trying the demo without a phone
 
@@ -182,9 +182,9 @@ Staff can inspect rooms, assign a housekeeper, mark cleaning complete and check 
 
 ### How automatic assignment works
 
-The dispatcher compares on-duty staff using estimated work minutes and floor distance. A turnover counts as 30 minutes and a delivery as five. The demo allows five minutes to accept an assignment, 15 minutes for guest service and 90 minutes for a turnover. Set ACK_MINUTES, GUEST_TARGET_MINUTES and TURNOVER_TARGET_MINUTES to adjust those defaults.
+The dispatcher compares on-duty staff using estimated work minutes and floor distance. A turnover counts as 30 minutes and a delivery as five. Housekeepers select **Start** and **Complete**. After five minutes with pending work, no active task and no recent completion, dispatch looks for coverage for the idle queue. Guest service has a 15-minute target and cleaning has a 90-minute target. Set INACTIVE_MINUTES, GUEST_TARGET_MINUTES and TURNOVER_TARGET_MINUTES to adjust those defaults.
 
-Unstarted work can move after a missed response, a duty change or a projected delay. The original service deadline travels with the task. A supervisor confirms handoffs for active work. Review the shift queue and recent handoffs in Supervisor under Activity. The local app checks every 30 seconds. On Vercel, dashboard reads trigger checks at most once every 45 seconds. The scheduled GitHub workflow requests a check every five minutes and can be delayed. Configure BUTLER_DISPATCH_SECRET on GitHub to match CRON_SECRET on Vercel.
+Unstarted work can move after inactivity, a duty change or a projected delay. The original service deadline travels with the task. A supervisor confirms handoffs for active work. Review the shift queue and recent handoffs in Supervisor under Activity. The local app checks every 30 seconds. On Vercel, dashboard reads trigger checks at most once every 45 seconds. The scheduled GitHub workflow requests a check every five minutes and can be delayed. Configure BUTLER_DISPATCH_SECRET on GitHub to match CRON_SECRET on Vercel.
 
 ### What the AI, supervisor and manager decide
 

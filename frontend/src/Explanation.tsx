@@ -183,8 +183,8 @@ function PortraitFlow() {
         x={220}
         y={750}
         shape="decision"
-        title="Accepted"
-        detail="within 5 min?"
+        title="On track?"
+        detail="Active and on time"
       />
       <Arrow d="M380 750H418V621H372" label="No" x={418} y={713} />
       <text
@@ -236,7 +236,7 @@ function StayFlow() {
         After check-in a guest requests towels. FastAPI verifies the stay.
         Standard services use rules. Other requests can use AI, guest
         clarification or staff review. PostgreSQL stores the task. Butler
-        assigns on-duty staff by workload and floor. A missed response triggers
+        assigns on-duty staff by workload and floor. Inactivity or a delay triggers
         a search for cover. The guest sees completion. Checkout triggers
         cleaning before the room becomes ready again.
       </desc>
@@ -303,8 +303,8 @@ function StayFlow() {
         x={595}
         y={562}
         shape="decision"
-        title="Accepted"
-        detail="within 5 min?"
+        title="On track?"
+        detail="Active and on time"
       />
       <Arrow d="M755 562H867" label="No" x={811} y={567} />
       <Step

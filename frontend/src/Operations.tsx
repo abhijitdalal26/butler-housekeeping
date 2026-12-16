@@ -43,7 +43,6 @@ type Job = {
   workType: string;
   turnover: boolean;
   instructions: string[];
-  respondBy: string | null;
   priority: boolean;
   version: number;
   id: number;
@@ -53,7 +52,6 @@ type Job = {
   opened: string;
   due: string;
   started: string | null;
-  ack: boolean;
 };
 type Person = {
   id: number;
@@ -339,7 +337,6 @@ export function Operations({
         assignee: "Assignment updated",
         start: "Task started",
         complete: "Task completed",
-        acknowledge: "Task accepted",
       };
       setConfirmation(notices[action ?? ""] ?? "Saved");
     } catch (e) {
@@ -361,7 +358,7 @@ export function Operations({
       (!rosterFilter ||
         (rosterFilter === "Follow up"
           ? followUp(p)
-          : rosterFilter === "Missed response"
+          : rosterFilter === "Inactive"
             ? !!p.timeouts
             : p.status === rosterFilter || availability(p) === rosterFilter)) &&
       matchesEmployee(p, staffSearch),
@@ -409,17 +406,6 @@ export function Operations({
   function jobRow(j: Job) {
     const stalled = supervisor && !!j.started && late(j);
     const checking = stalled && following === j.id && assign !== j.id;
-    const remaining = j.respondBy
-      ? Math.ceil((Date.parse(j.respondBy) - now) / 60000)
-      : null;
-    const response =
-      remaining === null
-        ? "Awaiting acceptance"
-        : remaining <= 0
-          ? "Response overdue"
-          : personal
-            ? "Accept within " + remaining + " min"
-            : "Awaiting acceptance · " + remaining + " min left";
     const pct = Math.min(
       100,
       Math.max(
@@ -461,9 +447,7 @@ export function Operations({
                   : elapsed(j.started, now) === 0
                     ? "Just started"
                     : `In progress for ${elapsed(j.started, now)} min`
-                : j.ack
-                  ? "Accepted"
-                  : response}
+                : "Assigned"}
           </small>
           {personal &&
             j.instructions.map((note, i) => (
@@ -509,28 +493,18 @@ export function Operations({
                 Start shift
               </button>
             ) : (
-              <>
-                {!j.ack && !j.started && (
-                  <button
-                    disabled={busy}
-                    onClick={() => change("tasks/" + j.id + "/acknowledge")}
-                  >
-                    Accept
-                  </button>
-                )}
-                <button
-                  disabled={
-                    busy || (!j.started && jobs.some((job) => !!job.started))
-                  }
-                  onClick={() =>
-                    change(
-                      "tasks/" + j.id + (j.started ? "/complete" : "/start"),
-                    )
-                  }
-                >
-                  {j.started ? "Finish" : "Start"}
-                </button>
-              </>
+              <button
+                disabled={
+                  busy || (!j.started && jobs.some((job) => !!job.started))
+                }
+                onClick={() =>
+                  change(
+                    "tasks/" + j.id + (j.started ? "/complete" : "/start"),
+                  )
+                }
+              >
+                {j.started ? "Complete" : "Start"}
+              </button>
             )}
           </div>
         ) : manager ? null : assign === j.id ? (
@@ -985,12 +959,12 @@ export function Operations({
                     {timedOut > 0 && (
                       <button
                         onClick={() => {
-                          setRosterFilter("Missed response");
+                          setRosterFilter("Inactive");
                           setStaffSearch("");
                           setTab("Team");
                         }}
                       >
-                        Staff who missed a response today ({timedOut})
+                        Staff with tasks moved for inactivity today ({timedOut})
                       </button>
                     )}
                   </div>
@@ -1392,9 +1366,9 @@ export function Operations({
                           <span>
                             {name(c.previous)} → <b>{name(c.owner)}</b>
                           </span>
-                          <span data-late={c.reason === "Response overdue"}>
-                            {c.reason === "Response overdue"
-                              ? "No response in time"
+                          <span data-late={["Inactive", "Response overdue"].includes(c.reason)}>
+                            {["Inactive", "Response overdue"].includes(c.reason)
+                              ? "No task started in time"
                               : c.reason === "Shift coverage"
                                 ? "Duty changed"
                                 : c.reason}
@@ -1458,7 +1432,7 @@ export function Operations({
                     aria-label="Filter by duty"
                     className={
                       rosterFilter === "Follow up" ||
-                      rosterFilter === "Missed response"
+                      rosterFilter === "Inactive"
                         ? ""
                         : "op-shift-filter"
                     }
@@ -1466,8 +1440,8 @@ export function Operations({
                     onChange={(e) => setRosterFilter(e.target.value)}
                   >
                     <option value="">All shifts</option>
-                    <option value="Missed response">
-                      Missed response today ({timedOut})
+                    <option value="Inactive">
+                      Inactive today ({timedOut})
                     </option>
                     <option value="Follow up">
                       Overdue or timed out ({people.filter(followUp).length})
@@ -1540,7 +1514,7 @@ export function Operations({
                     {!!p.timeouts && (
                       <small className="op-delay">
                         {p.timeouts} {p.timeouts === 1 ? "task" : "tasks"} moved
-                        after timeout today
+                        for inactivity today
                       </small>
                     )}
                     {p.jobs.some(late) && (

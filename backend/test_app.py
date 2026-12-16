@@ -1215,6 +1215,52 @@ def test_shift_dispatch_and_inventory(client):
     )
 
 
+def test_dispatch_distinguishes_busy_and_idle_queues(client, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy.orm import Session
+
+    from backend import dispatch
+
+    monkeypatch.setenv("INACTIVE_MINUTES", "5")
+    now = db.now()
+    monkeypatch.setattr(db, "now", lambda: now)
+    with Session(db.engine) as s, s.begin():
+        for job in s.query(db.Task).filter(db.Task.closed.is_(None)):
+            job.closed = now
+        for duty in s.query(dispatch.Duty):
+            duty.floor = 1
+            duty.status = "On duty"
+
+        def pending(owner, due):
+            task = db.Task(room=101, cleaner=owner, description="Water", kind="guest")
+            s.add(task)
+            s.flush()
+            clock = dispatch.ticket(s, task)
+            clock.offered = now - timedelta(minutes=6)
+            clock.due = now + timedelta(minutes=due)
+            return task
+
+        current = pending(1, 15)
+        s.add(db.WorkStarted(task=current.id, at=now))
+        urgent = pending(1, 6)
+        routine = pending(1, 30)
+        idle = [pending(2, 30) for _ in range(4)]
+        dispatch.dispatch(s)
+        assert current.cleaner == routine.cleaner == 1
+        assert urgent.cleaner in (3, 4)
+        assert s.get(dispatch.Ticket, urgent.id).due == now + timedelta(minutes=6)
+        assert all(job.cleaner in (1, 3, 4) for job in idle)
+
+        current.closed = now
+        s.add(db.JobCompletion(task=current.id, role="cleaner"))
+        dispatch.dispatch(s)
+        assert routine.cleaner == 1
+        now += timedelta(minutes=5)
+        dispatch.dispatch(s)
+        assert routine.cleaner != 1
+
+
 def test_standard_requests_bypass_model_and_budget(client, monkeypatch):
     monkeypatch.setattr(
         ai, "structured", lambda *_: pytest.fail("Unexpected model call")
@@ -1433,6 +1479,7 @@ def test_inbox_deadlines_and_week(client, monkeypatch):
 def test_sample_shift(client):
     from datetime import timedelta
     from sqlalchemy.orm import Session
+    from backend import dispatch
 
     def start(previous=None):
         key = client.post("/api/sample", json={"previous": previous}).json()["key"]
@@ -1447,6 +1494,12 @@ def test_sample_shift(client):
 
     try:
         a, b = start(), start()
+        sample.dispatch_active_shifts()
+        for headers in (a, b):
+            namespace = sample.lookup(headers["X-Sample"], False)
+            hotel = db.engine.execution_options(schema_translate_map={None: namespace})
+            with Session(hotel) as s:
+                assert s.get(dispatch.LastSweep, 1) is not None
         data = read(a)
         assert data["statuses"] == {"occupied": 350, "ready": 110, "dirty": 40}
         assert len(data["jobs"]) == 44 and len(data["team"]) == 40

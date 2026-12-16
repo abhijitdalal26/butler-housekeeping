@@ -95,6 +95,22 @@ def cleanup():
         clear(s)
 
 
+def dispatch_active_shifts():
+    with Session(db.engine) as root:
+        names = root.scalars(select(Shift.namespace).where(Shift.expires > db.now())).all()
+    for name in names:
+        if not re.fullmatch(r"preview_[0-9a-f]{32}", name):
+            continue
+        with db.engine.begin() as conn:
+            # A restart can retire a shift between listing it and checking its queue.
+            conn.execute(text("select pg_advisory_xact_lock_shared(11286)"))
+            if not conn.scalar(select(Shift.key).where(Shift.namespace == name)):
+                continue
+            conn.execution_options(schema_translate_map={None: name})
+            with Session(conn) as s, s.begin():
+                dispatch.sweep_if_due(s)
+
+
 class Restart(BaseModel):
     previous: UUID | None = None
 
@@ -254,7 +270,6 @@ def populate(s):
                 opened=opened,
                 offered=opened,
                 due=opened + timedelta(minutes=15 if i < 2 else 90),
-                acknowledged=True,
             )
         )
         if i < 18:

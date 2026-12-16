@@ -22,6 +22,7 @@ class Ticket(db.Base):
     opened: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     due: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     offered: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Legacy non-null column retained for existing hotel schemas.
     acknowledged: Mapped[bool] = mapped_column(default=False)
 
 
@@ -67,7 +68,6 @@ def move(s, task, owner, reason, clock=None):
     s.add(Handoff(task=task.id, previous=previous, owner=owner, reason=reason))
     task.cleaner = owner
     clock.offered = db.now()
-    clock.acknowledged = False
     if task.origin is None:
         task.origin = db.TaskOrigin()
     task.origin.assignment = (
@@ -79,8 +79,11 @@ def move(s, task, owner, reason, clock=None):
         db.guest_update(s, task.source, "Assigned")
 
 
+INACTIVE_REASONS = ("Inactive", "Response overdue")
+
+
 def assignment_state(s, tasks):
-    """Read staff and missed offers once per batch, then track changes in memory."""
+    """Read staff and missed starts once per batch, then track changes in memory."""
     roster = {
         d.cleaner: d.floor
         for d in s.scalars(select(Duty).where(Duty.status == "On duty"))
@@ -90,7 +93,7 @@ def assignment_state(s, tasks):
     for key, previous in s.execute(
         select(Handoff.task, Handoff.previous)
         .join(db.Task, db.Task.id == Handoff.task)
-        .where(db.Task.closed.is_(None), Handoff.reason == "Response overdue")
+        .where(db.Task.closed.is_(None), Handoff.reason.in_(INACTIVE_REASONS))
     ):
         missed.setdefault(key, set()).add(previous)
     for task in tasks:
@@ -128,8 +131,25 @@ def assign_pending(s, pending):
             workload[owner] += minutes(task.kind, task.description)
 
 
-def response_window():
-    return timedelta(minutes=int(os.getenv("ACK_MINUTES", "5")))
+def inactive_staff(s, active, now):
+    """Allow time to start the oldest pending job after finishing other work."""
+    window = int(os.getenv("INACTIVE_MINUTES", os.getenv("ACK_MINUTES", "5")))
+    cutoff = now - timedelta(minutes=window)
+    busy = {task.cleaner for task, _, started in active if started}
+    waiting = {
+        task.cleaner
+        for task, clock, started in active
+        if task.cleaner and not started and clock and clock.offered <= cutoff
+    }
+    idle = waiting - busy
+    if not idle:
+        return set()
+    recent = s.scalars(
+        select(db.Task.cleaner)
+        .join(db.JobCompletion, db.JobCompletion.task == db.Task.id)
+        .where(db.Task.cleaner.in_(idle), db.Task.closed > cutoff)
+    )
+    return idle - set(recent)
 
 
 def dispatch(s):
@@ -147,43 +167,61 @@ def dispatch(s):
     s.execute(text("select pg_advisory_xact_lock(11283)"))
     locked = {room.number: room for room in rooms}
     active = s.execute(
-        select(db.Task, Ticket, db.WorkStarted.task)
+        select(db.Task, Ticket, db.WorkStarted.at)
         .outerjoin(Ticket, Ticket.task == db.Task.id)
         .outerjoin(db.WorkStarted, db.WorkStarted.task == db.Task.id)
+        .outerjoin(db.CleaningPriority, db.CleaningPriority.task == db.Task.id)
         .where(db.Task.closed.is_(None))
-        .order_by(Ticket.due, db.Task.id)
+        .order_by(db.CleaningPriority.task.is_(None), Ticket.due, db.Task.id)
     ).all()
     roster, workload, missed = assignment_state(s, (row[0] for row in active))
     now = db.now()
-    window = response_window()
+    inactive = inactive_staff(s, active, now)
+    available = {key: floor for key, floor in roster.items() if key not in inactive}
+    # Project each queue in priority order. Later tasks cannot delay earlier ones.
+    ahead = dict.fromkeys(roster, 0)
+    for task, _, started in active:
+        if started and task.cleaner in roster:
+            effort = minutes(task.kind, task.description)
+            elapsed = max(0, int((now - started).total_seconds() / 60))
+            remaining = max(1, effort - elapsed)
+            ahead[task.cleaner] += remaining
+            workload[task.cleaner] += remaining - effort
+
     for task, clock, started in active:
-        if started or task.room not in locked:
+        if started:
             continue
-        clock = ensure_ticket(s, task, clock)
         owner = task.cleaner
         effort = minutes(task.kind, task.description)
-        candidates = estimates(task, roster, workload, missed)
+        if task.room not in locked:
+            if owner in roster:
+                ahead[owner] += effort
+            continue
+        clock = ensure_ticket(s, task, clock)
+        candidates = estimates(task, available, workload, missed)
         replacement = min(candidates, key=lambda i: (candidates[i], i), default=None)
-        reason = "Shift coverage"
+        if owner in available:
+            current = ahead[owner] + effort + 2 * abs(roster[owner] - task.room // 100)
+            if (
+                now + timedelta(minutes=current) <= clock.due
+                or replacement is None
+                or candidates[replacement] >= current
+            ):
+                ahead[owner] += effort
+                continue
+            reason = "Deadline at risk"
+        elif owner in roster:
+            reason = "Inactive"
+        else:
+            reason = "Shift coverage"
         if owner in roster:
-            response_due = clock.offered + window
-            if now >= response_due and (not clock.acknowledged or now >= clock.due):
-                reason = "Response overdue"
-            else:
-                current = workload[owner] + 2 * abs(roster[owner] - task.room // 100)
-                if (
-                    not replacement
-                    or candidates[replacement] + 3 >= current
-                    or now + timedelta(minutes=current) < clock.due
-                ):
-                    continue
-                reason = "Deadline at risk"
             workload[owner] -= effort
         if replacement != owner:
             move(s, task, replacement, reason, clock)
             locked[task.room].version += 1
             if replacement:
                 workload[replacement] += effort
+                ahead[replacement] += effort
 
 
 def expand(s):
@@ -265,14 +303,18 @@ def tick_if_due():
     from sqlalchemy.orm import Session
 
     with Session(db.hotel()) as s, s.begin():
-        if not s.scalar(text("select pg_try_advisory_xact_lock(11284)")):
-            return
-        stamp = s.get(LastSweep, 1)
-        current = db.now()
-        if stamp and current - stamp.at < timedelta(seconds=45):
-            return
-        dispatch(s)
-        if stamp:
-            stamp.at = current
-        else:
-            s.add(LastSweep(id=1, at=current))
+        sweep_if_due(s)
+
+
+def sweep_if_due(s):
+    if not s.scalar(text("select pg_try_advisory_xact_lock(11284)")):
+        return
+    stamp = s.get(LastSweep, 1)
+    current = db.now()
+    if stamp and current - stamp.at < timedelta(seconds=45):
+        return
+    dispatch(s)
+    if stamp:
+        stamp.at = current
+    else:
+        s.add(LastSweep(id=1, at=current))

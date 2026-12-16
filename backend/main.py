@@ -747,7 +747,7 @@ def start_task(
             .limit(1)
         ):
             conflict("Finish your current task before starting another.")
-        dispatch.ticket(s, task).acknowledged = True
+        dispatch.ticket(s, task)
         s.add(db.WorkStarted(task=id))
         db.guest_update(s, task.source, "In progress")
         return {"status": "started"}
@@ -1509,18 +1509,6 @@ def duty_change(
     return {"ok": True}
 
 
-@app.post("/api/tasks/{id}/acknowledge")
-def acknowledge(id: int, user: Annotated[db.Workspace, allow("cleaner")]):
-    with Session(db.hotel()) as s, s.begin():
-        task, _ = task_room(s, id, None)
-        if not task.cleaner or (
-            user.role == "cleaner" and user.cleaner != task.cleaner
-        ):
-            raise HTTPException(403, "This assignment has changed.")
-        dispatch.ticket(s, task).acknowledged = True
-    return {"ok": True}
-
-
 @app.get("/api/dispatch/tick")
 def dispatch_tick(authorization: str = Header(default="")):
     secret = os.getenv("CRON_SECRET")
@@ -1534,6 +1522,7 @@ def dispatch_tick(authorization: str = Header(default="")):
 def run_dispatch():
     with Session(db.hotel()) as s, s.begin():
         dispatch.dispatch(s)
+    sample.dispatch_active_shifts()
 
 
 @app.get("/api/operations")
@@ -1613,12 +1602,8 @@ def operations(
                 "version": version,
                 "priority": priority is not None,
                 "instructions": instructions.get(task.room, []),
-                "respondBy": clock.offered + dispatch.response_window()
-                if clock and task.cleaner and not (clock.acknowledged or started)
-                else None,
                 "opened": received or (clock.opened if clock else None),
                 "due": clock.due if clock else None,
-                "ack": bool(clock and clock.acknowledged),
             }
             jobs.append(job)
             if not compact and task.cleaner in team:
@@ -1694,7 +1679,7 @@ def operations(
                 select(history.previous, func.count())
                 .join(Task, Task.id == history.task)
                 .where(
-                    history.reason == "Response overdue",
+                    history.reason.in_(dispatch.INACTIVE_REASONS),
                     history.at >= midnight,
                     tracked,
                 )
