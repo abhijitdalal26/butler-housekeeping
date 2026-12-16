@@ -1521,6 +1521,8 @@ def operations(
             jobs.append(job)
             if not compact and task.cleaner in team:
                 team[task.cleaner]["jobs"].append(job)
+        # Cancelled work (including retired fixtures) should not flag staff.
+        tracked = Task.closed.is_(None) | Task.id.in_(select(db.JobCompletion.task))
         changes = (
             []
             if user.role in ("cleaner", "reception")
@@ -1535,7 +1537,7 @@ def operations(
                 for h, room in s.execute(
                     select(dispatch.Handoff, Task.room)
                     .join(Task, Task.id == dispatch.Handoff.task)
-                    .where(dispatch.Handoff.previous.is_not(None))
+                    .where(dispatch.Handoff.previous.is_not(None), tracked)
                     .order_by(dispatch.Handoff.id.desc())
                     .limit(12)
                 )
@@ -1579,7 +1581,12 @@ def operations(
             history = dispatch.Handoff
             for previous, count in s.execute(
                 select(history.previous, func.count())
-                .where(history.reason == "Response overdue", history.at >= midnight)
+                .join(Task, Task.id == history.task)
+                .where(
+                    history.reason == "Response overdue",
+                    history.at >= midnight,
+                    tracked,
+                )
                 .group_by(history.previous)
             ):
                 if previous in team:

@@ -1405,7 +1405,7 @@ def test_compact_operations_preserves_assignments_and_role_scope(client):
         assert compact["team"] == normal["team"]
 
 
-def test_simulation_preserves_manual_work(client,monkeypatch):
+def test_simulation_preserves_manual_work(client, monkeypatch):
     from datetime import timedelta
     from backend import simulation
     from sqlalchemy.orm import Session
@@ -1506,6 +1506,11 @@ def test_legacy_cleanup_is_scoped(client, monkeypatch):
         assert s.get(db.Room, 108).status == "ready"
         assert not s.get(db.Task, 4).closed
         assert not s.get(db.JobCompletion, 3)
+    with Session(db.engine) as s, s.begin():
+        s.add(dispatch.Handoff(task=3, previous=1, owner=2, reason="Response overdue"))
+    snapshot = client.get("/api/operations").json()
+    assert not snapshot["changes"]
+    assert not any(p.get("timeouts") for p in snapshot["team"])
 
 
 def test_delayed_demo_handoff_and_pause(client, monkeypatch):
