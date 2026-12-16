@@ -137,8 +137,8 @@ export function Picker({ children }: { children: React.ReactNode }) {
       <main className="wrap housekeeping">
         <div className="house-intro">
           <div>
-            <h1>Housekeeping</h1>
-            <p>Select your profile</p>
+            <h1>Housekeeper</h1>
+            <p>Team &amp; profiles · Select your profile</p>
           </div>
           <Housekeeper />
         </div>
@@ -581,8 +581,8 @@ export function Guest() {
           <ConciergeBell />
         </span>
         <div className="guest-identity">
-          <strong>Room {room.number}</strong>
-          {room.guestName && <strong>{room.guestName}</strong>}
+          <h1>{room.guestName ? `Welcome, ${room.guestName}` : "Welcome"}</h1>
+          <small>Room {room.number}</small>
           <small>Butler · Housekeeping</small>
         </div>
         <button aria-label="Refresh" onClick={refresh}>
@@ -592,7 +592,7 @@ export function Guest() {
       <aside className="guest-intro">
         <div className="greeting">
           <div>
-            <h1>{question || pendingReply ? "Reply needed" : openRequest ? "Request status" : "How can we help?"}</h1>
+            <h2>{question || pendingReply ? "Reply needed" : openRequest ? "Request status" : "How can we help?"}</h2>
             {question ? <p>{question.question}</p> : openRequest ? <>
               <p className="guest-latest">{openRequest.message}</p>
               {pendingReply ? <button className="guest-followup" onClick={()=>{select(pendingReply.id);input.current?.focus()}}>Answer question <ChevronRight/></button> :

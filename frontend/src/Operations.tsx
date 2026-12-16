@@ -696,30 +696,18 @@ export function Operations({
       <main className="wrap">
         <div className="op-heading">
           <div>
-            <small>
-              {personal
-                ? "Housekeeping " +
-                  (people[0] ? employeeNumber(people[0].id) : "")
-                : role === "manager"
-                  ? "Manager dashboard"
-                  : role === "supervisor"
-                    ? "Supervisor dashboard"
-                    : "Reception"}
-            </small>
-            {role === "manager" && (
-              <a
-                className="how-link phone-how"
-                href="/explanation"
-                target="_blank"
-                rel="noopener"
-              >
-                <Workflow />
-                How it works
-              </a>
-            )}
             <h1>
               {personal
-                ? (people[0]?.name ?? "My shift")
+                ? "Housekeeper"
+                : manager
+                  ? "Manager dashboard"
+                  : supervisor
+                    ? "Supervisor dashboard"
+                    : "Reception"}
+            </h1>
+            <small>
+              {personal
+                ? (people[0] ? `${people[0].name} · ${tab} · ${employeeNumber(people[0].id)}` : tab)
                 : tab === "Overview"
                   ? "Today’s operations"
                   : ((
@@ -733,7 +721,18 @@ export function Operations({
                         Rooms: "Rooms & arrivals",
                       } as Record<string, string>
                     )[tab] ?? tab)}
-            </h1>
+            </small>
+            {role === "manager" && (
+              <a
+                className="how-link phone-how"
+                href="/explanation"
+                target="_blank"
+                rel="noopener"
+              >
+                <Workflow />
+                How it works
+              </a>
+            )}
           </div>
           <div className="op-tools">
             {role === "manager" && tab === "Overview" && <Restart />}

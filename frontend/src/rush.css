@@ -441,10 +441,8 @@ html:has(.rush-actions) {
     width: 100%;
   }
   .ops .phone-how {
-    display: flex;
-    position: absolute;
-    right: 0;
-    top: -4px;
+    display: inline-flex;
+    margin-top: 6px;
     font-size: 13px;
   }
   .ops .op-heading:has(.phone-how) {

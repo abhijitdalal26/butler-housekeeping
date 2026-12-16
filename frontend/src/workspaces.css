@@ -686,7 +686,7 @@ a.whatsapp {
 .guest-intro .greeting {
   padding: 8px 0 8px 16px;
 }
-.guest-intro h1 {
+.guest-intro h2 {
   text-wrap: balance;
   font: 600 26px/1.1 var(--serif);
   margin: 0;
@@ -715,10 +715,6 @@ a.whatsapp {
 .guest-intro .suggestions button:hover:not(:disabled) {
   background: #f0f7f1;
   border-color: var(--ink);
-}
-.guest-identity strong + strong {
-  border-left: 1px solid #abc0b5;
-  padding-left: 10px;
 }
 .first-response {
   background: #edf4ee;
@@ -768,7 +764,7 @@ a.whatsapp {
   .guest-intro .greeting > div {
     padding: 0 24px;
   }
-  .guest-intro h1 {
+  .guest-intro h2 {
     font-size: clamp(32px, 4vw, 44px);
   }
   .guest-intro p {
@@ -816,20 +812,13 @@ a.whatsapp {
 }
 .guest-identity {
   min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 10px;
-  font-size: 19px;
-  line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.guest-identity strong {
-  font-weight: 750;
-}
-.guest-identity strong:first-child {
+.guest-identity h1 {
+  font: 600 26px/1.1 var(--serif);
+  letter-spacing: normal;
   color: var(--ink);
-  white-space: nowrap;
+  margin: 0;
 }
 .chat-top small {
   display: block;

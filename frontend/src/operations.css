@@ -274,12 +274,11 @@
   margin-left: 5px;
 }
 .op-heading > div:first-child > small {
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  display: block;
   color: #406557;
-  font-size: 11px;
-  font-weight: 750;
-  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  margin-top: 5px;
 }
 .op-heading {
   padding: 26px 0 14px;
