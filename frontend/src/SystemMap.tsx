@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -64,6 +65,18 @@ const actions = [
     "Return up to 20 matching requests at a time.",
   ],
   [
+    "Manager opens Reports",
+    "GET /api/history",
+    "Read completions and start times for the selected day",
+    "React groups finished tasks by hour range and averages recorded durations.",
+  ],
+  [
+    "Supervisor reassigns a task",
+    "PATCH /api/tasks/42/assignee",
+    "Check duty, update the owner and log the transfer",
+    "The new housekeeper sees the task in their queue.",
+  ],
+  [
     "Manager asks a question",
     "POST /api/manager/chat",
     "Read hotel data for the answer",
@@ -71,6 +84,12 @@ const actions = [
   ],
 ];
 export function SystemMap() {
+  // The browser may look for the fragment before the lazy diagram has mounted.
+  useLayoutEffect(() => {
+    if (location.hash === "#system")
+      document.getElementById("system")?.scrollIntoView();
+  }, []);
+
   return (
     <section id="system" aria-labelledby="system-title" className="system-map">
       <div className="system-kicker">
@@ -119,8 +138,8 @@ export function SystemMap() {
       </div>
       <h2>What happens after a click</h2>
       <p>
-        GET reads data. POST sends an action. The room, task and employee
-        numbers below are examples.
+        GET reads data. POST sends an action. PATCH changes a field. The room,
+        task and employee numbers below are examples.
       </p>
       <div className="action-map">
         {["On screen", "API call", "Database work", "Result"].map((title) => (
