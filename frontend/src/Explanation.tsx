@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowLeft, Download, Printer } from "lucide-react";
 import "./explanation.css";
+import { DiagramTour } from "./DiagramTour";
 
 type StepProps = {
   x: number;
@@ -598,6 +599,7 @@ export default function Explanation() {
           Dashboard
         </a>
         <nav aria-label="Flowchart actions">
+          <DiagramTour />
           <a href="#system" className="jump-system">
             <ArrowDown />
             Architecture
