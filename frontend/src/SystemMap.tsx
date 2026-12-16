@@ -1,175 +1,291 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import {
-  ArrowRight,
   ArrowUp,
+  ArrowRight,
   Database,
   Monitor,
   Server,
   Layers3,
+  LayoutDashboard,
+  DoorOpen,
+  CalendarClock,
+  CheckCheck,
+  Inbox,
+  ChartColumn,
+  UsersRound,
+  Sparkles,
+  Timer,
+  LockKeyhole,
+  MousePointerClick,
+  Info,
+  CornerLeftUp,
 } from "lucide-react";
-const layers = [
+
+const flows = [
   [
-    Monitor,
-    "React",
-    "Browser",
-    "Guest chat and staff screens send requests and display the results.",
+    LayoutDashboard,
+    "Overview",
+    "Manager",
+    "Open dashboard",
+    "GET /api/operations",
+    "Find open tasks",
+    "Rooms, shifts & tasks",
+    "Refresh counts every 5 seconds",
+    "The visible dashboard polls for changes. Each assignment travels once, then React groups work by housekeeper.",
   ],
   [
-    Server,
-    "FastAPI",
-    "Python on Vercel",
-    "Checks the stay or staff role, validates the action and runs hotel rules.",
+    DoorOpen,
+    "Checkout",
+    "Reception",
+    "Check out room 407",
+    "POST /api/rooms/407/checkout",
+    "Create cleaning task",
+    "Rooms & tasks",
+    "Room 407 needs cleaning",
+    "Checkout ends the stay, expires the guest link and creates a turnover task in one transaction.",
   ],
   [
-    Layers3,
-    "SQLAlchemy",
-    "Inside FastAPI",
-    "Builds SQL with parameters and groups related changes in a transaction.",
+    CalendarClock,
+    "Shifts",
+    "Supervisor",
+    "Change duty status",
+    "POST /api/team/7/duty",
+    "Check assignments",
+    "Duty & tasks",
+    "Update staff coverage",
+    "Dispatch can move unstarted work to on-duty staff. Work already underway needs a coordinated handoff.",
   ],
   [
-    Database,
-    "PostgreSQL",
-    "Neon database",
-    "Runs the SQL, locks rows for updates and stores the committed changes.",
+    CheckCheck,
+    "Finish task",
+    "Housekeeper",
+    "Finish checkout clean",
+    "POST /api/tasks/42/complete",
+    "Record completion",
+    "Tasks, rooms & job_completions",
+    "Room ready · Report updated",
+    "The API checks the assignment and closes the job. Only a checkout clean changes the room from dirty to ready.",
+  ],
+  [
+    Inbox,
+    "Requests",
+    "Manager",
+    "Search guest requests",
+    "GET /api/manager/requests",
+    "Filter matching stays",
+    "Requests & tasks",
+    "Show up to 20 matches",
+    "The database filters by the chosen room, day, status, source or message before returning a page of requests.",
+  ],
+  [
+    ChartColumn,
+    "Reports",
+    "Manager",
+    "Open daily report",
+    "GET /api/history",
+    "Find completed work",
+    "Tasks & job_completions",
+    "Chart completions by time",
+    "React groups finished tasks into four-hour periods. Only jobs with a recorded start contribute to average work time.",
+  ],
+  [
+    UsersRound,
+    "Reassign",
+    "Supervisor",
+    "Choose housekeeper",
+    "PATCH /api/tasks/42/assignee",
+    "Change task owner",
+    "Tasks & dispatch_history",
+    "Update the new owner’s queue",
+    "The server checks duty and records the transfer. A task already in progress requires confirmation before handoff.",
+  ],
+  [
+    Sparkles,
+    "Ask AI",
+    "Manager",
+    "Ask about the hotel",
+    "POST /api/manager/chat",
+    "Read hotel data",
+    "Rooms, staff & tasks",
+    "Show answer and next action",
+    "Built-in questions use rules. Free-form questions can use AI with hotel data supplied by the server.",
   ],
 ] as const;
-const actions = [
+const exceptions = [
   [
-    "Manager opens Overview",
-    "GET /api/operations",
-    "Read room states, duty and open tasks",
-    "Counts and queues refresh every 5 seconds while visible.",
+    LockKeyhole,
+    "Room already changed",
+    "Refresh first",
+    "The server locks the room during an update. If a submitted version is stale, the edit is rejected to prevent overwriting someone else’s change.",
   ],
   [
-    "Reception checks out a guest",
-    "POST /api/rooms/407/checkout",
-    "Update rooms and insert a cleaning task",
-    "Room 407 needs cleaning. The old guest link expires.",
+    Timer,
+    "No reply in 5 min",
+    "Check coverage",
+    "The next dispatch check looks for another eligible housekeeper. Managers see transfers and work still waiting for staff.",
   ],
-  [
-    "Supervisor changes a shift",
-    "POST /api/team/7/duty",
-    "Update duty and check assignments",
-    "Unstarted tasks can move. Active work needs a handoff.",
-  ],
-  [
-    "Housekeeper finishes cleaning",
-    "POST /api/tasks/42/complete",
-    "Close the task and record job_completions",
-    "A checkout clean makes the room ready. The report gains a row.",
-  ],
-  [
-    "Manager opens Requests",
-    "GET /api/manager/requests",
-    "Filter requests and related work",
-    "Return up to 20 matching requests at a time.",
-  ],
-  [
-    "Manager opens Reports",
-    "GET /api/history",
-    "Read completions and start times for the selected day",
-    "React groups finished tasks by hour range and averages recorded durations.",
-  ],
-  [
-    "Supervisor reassigns a task",
-    "PATCH /api/tasks/42/assignee",
-    "Check duty, update the owner and log the transfer",
-    "The new housekeeper sees the task in their queue.",
-  ],
-  [
-    "Manager asks a question",
-    "POST /api/manager/chat",
-    "Read hotel data for the answer",
-    "Built-in questions use rules. Free-form questions can use AI.",
-  ],
-];
+] as const;
 export function SystemMap() {
-  // The browser may look for the fragment before the lazy diagram has mounted.
+  const [selected, select] = useState(0);
+  const [detail, show] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (location.hash === "#system")
       document.getElementById("system")?.scrollIntoView();
   }, []);
-
+  const [, , role, action, endpoint, query, tables, result, explanation] =
+    flows[selected];
+  const nodes = [
+    [Monitor, "React", action, role + " · Browser", explanation],
+    [
+      Server,
+      "FastAPI",
+      endpoint,
+      "Python · Vercel",
+      "FastAPI checks the staff role and validates the request. " +
+        (
+          {
+            GET: "GET reads data.",
+            POST: "POST submits an action.",
+            PATCH: "PATCH updates a field.",
+          } as Record<string, string>
+        )[endpoint.split(" ")[0]] +
+        " IDs shown are examples.",
+    ],
+    [
+      Layers3,
+      "SQLAlchemy",
+      query,
+      "Inside FastAPI",
+      "SQLAlchemy builds parameterized SQL in Python and groups related changes into a transaction.",
+    ],
+    [
+      Database,
+      "PostgreSQL",
+      tables,
+      "Neon database",
+      selected === 0
+        ? "Open tasks have no closing time. Simplified query"
+        : "PostgreSQL executes the SQL, commits any changes and returns the result to the API.",
+    ],
+  ] as const;
+  const info =
+    detail === null
+      ? null
+      : detail < 4
+        ? nodes[detail][4]
+        : exceptions[detail - 4][3];
+  function reveal(id: number) {
+    return {
+      onFocus: () => show(id),
+      onBlur: () => show(null),
+      onClick: () => show(id),
+      onPointerEnter: (event: React.PointerEvent) => {
+        if (event.pointerType === "mouse") show(id);
+      },
+      onPointerLeave: (event: React.PointerEvent) => {
+        if (
+          event.pointerType === "mouse" &&
+          !event.currentTarget.matches(":focus-visible")
+        )
+          show(null);
+      },
+      "aria-describedby": detail === id ? "flow-info" : undefined,
+      "data-highlight": detail === id,
+    };
+  }
   return (
-    <section id="system" aria-labelledby="system-title" className="system-map">
+    <section
+      id="system"
+      className="system-map"
+      aria-labelledby="system-title"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") show(null);
+      }}
+    >
       <div className="system-kicker">
         System design{" "}
         <a href="#overview">
-          Back to request flow <ArrowUp size={15} />
+          Back to request flow <ArrowUp />
         </a>
       </div>
-      <h2 id="system-title">Where the queries run</h2>
-      <div className="system-flow">
-        {layers.map(([Icon, name, host, caption], i) => (
-          <article key={name}>
-            <Icon size={25} />
-            <h3>{name}</h3>
-            <b>{host}</b>
-            <p>{caption}</p>
-            {i < 3 && (
-              <span className="system-edge">
-                {["HTTPS", "Python", "SQL"][i]}
-                <ArrowRight size={23} />
-              </span>
-            )}
-          </article>
+      <h2 id="system-title">How Butler works</h2>
+      <div
+        className="flow-index"
+        role="group"
+        aria-label="Choose a hotel action"
+      >
+        {flows.map(([Icon, label], i) => (
+          <button
+            key={label}
+            aria-pressed={i === selected}
+            onClick={() => {
+              select(i);
+              show(null);
+            }}
+          >
+            <Icon />
+            {label}
+          </button>
         ))}
       </div>
-      <div className="system-return">
-        <span>React updates the screen</span>
-        <span>FastAPI returns JSON</span>
-        <span>PostgreSQL returns rows</span>
-      </div>
-      <div className="query-example">
-        <div>
-          <b>How the dashboard finds open work</b>
-          <p>
-            Each task links to a room and can have an assigned cleaner. A blank
-            closing time means the task is open.
-          </p>
+      <div className="flow-canvas">
+        <div className="flow-path" key={selected}>
+          {nodes.map(([Icon, name, step, host], i) => (
+            <div className="flow-stop" key={name}>
+              <button {...reveal(i)}>
+                <Icon />
+                <span>{host}</span>
+                <strong>{name}</strong>
+                <span className={i === 1 ? "api-path" : ""}>{step}</span>
+              </button>
+              {i < 3 && (
+                <div className="flow-arrow">
+                  {["HTTPS", "Python", "SQL"][i]}
+                  <i />
+                </div>
+              )}
+            </div>
+          ))}
         </div>
-        <pre aria-label="Simplified SQL example">
-          <code>
-            {
-              "SELECT id, room, cleaner\nFROM tasks\nWHERE closed IS NULL\nORDER BY id;"
-            }
-          </code>
-        </pre>
+        <div className="flow-back">
+          <CornerLeftUp />
+          <span>API returns JSON</span>
+          <strong>{result}</strong>
+        </div>
       </div>
-      <h2>What happens after a click</h2>
-      <p>
-        GET reads data. POST sends an action. PATCH changes a field. The room,
-        task and employee numbers below are examples.
-      </p>
-      <div className="action-map">
-        {["On screen", "API call", "Database work", "Result"].map((title) => (
-          <b key={title}>{title}</b>
-        ))}
-        {actions.map(([action, endpoint, sql, result]) => (
-          <article key={action}>
-            <strong>{action}</strong>
-            <code>{endpoint}</code>
-            <span>{sql}</span>
-            <span>{result}</span>
-          </article>
+      <div className="flow-exceptions">
+        {exceptions.map(([Icon, label, next], i) => (
+          <button key={label} {...reveal(i + 4)}>
+            <Icon />
+            {label}
+            <ArrowRight />
+            <strong>{next}</strong>
+          </button>
         ))}
       </div>
-      <div className="system-notes">
-        <div>
-          <h3>Two people edit one room</h3>
-          <p>
-            FastAPI locks the room during the change. When a submitted version
-            is out of date, the server rejects the edit so staff can refresh.
-          </p>
-        </div>
-        <div>
-          <h3>A task goes unanswered</h3>
-          <p>
-            After five minutes, the next dispatch check looks for another
-            eligible housekeeper. The dashboard shows transfers and work that
-            still needs staff.
-          </p>
-        </div>
+      <div id="flow-info" className="flow-info" role="status">
+        {info && detail !== null ? (
+          <>
+            <Info />
+            <div>
+              <strong>
+                {detail < 4 ? nodes[detail][1] : exceptions[detail - 4][1]}
+              </strong>{" "}
+              · {info}
+              {detail === 3 && selected === 0 && (
+                <code>
+                  SELECT id, room, cleaner FROM tasks WHERE closed IS NULL ORDER
+                  BY id;
+                </code>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <MousePointerClick />
+            Choose an action above. Hover or tap a step for details.
+          </>
+        )}
       </div>
     </section>
   );
