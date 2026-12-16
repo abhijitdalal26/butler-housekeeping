@@ -92,6 +92,9 @@ def readable_list(values):
 
 
 def room_list(numbers):
+    if len(numbers) > 6:
+        sample = ", ".join(str(n) for n in sorted(numbers)[:3])
+        return f"{len(numbers)} rooms (including {sample})"
     return ("Room " if len(numbers) == 1 else "Rooms ") + readable_list(
         [str(n) for n in sorted(numbers)]
     )
@@ -155,7 +158,7 @@ def answer(q: Report, board: dict, jobs: list) -> str:
             for j in matches[:10]
         ]
         if len(matches) > 10:
-            lines.append("See Completed job history for the full list.")
+            lines.append("Open Reports for the full list.")
         if not matches:
             return f"I couldn't find any matching jobs completed {when}."
         return "\n".join(
@@ -223,7 +226,7 @@ def answer(q: Report, board: dict, jobs: list) -> str:
             for n, t in tasks[:12]
         ]
         if len(tasks) > 12:
-            lines.append("See the board for the remaining jobs.")
+            lines.append("Open Activity for the remaining tasks.")
         if q.room is not None:
             room = rooms[0]
             lines.insert(0, f"Room {room['number']} is {room['status']}.")

@@ -1333,6 +1333,7 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
         records = list(request_records(query.room, day))
         return {
             "answer": manager.request_answer(query, records),
+            "view": "Requests",
             "time": now().strftime("%H:%M"),
         }
 
@@ -1358,6 +1359,13 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
         jobs = job_history(user, day)["jobs"]
     return {
         "answer": manager.answer(query, snapshot, jobs),
+        "view": {
+            "rooms": "Rooms",
+            "workload": "Team",
+            "completed": "Reports",
+            "tasks": "Activity",
+        }.get(query.topic),
+        "roomStatus": query.status if query.topic == "rooms" else None,
         "targets": manager.cleaning_targets(query, snapshot),
         "time": now().strftime("%H:%M"),
     }

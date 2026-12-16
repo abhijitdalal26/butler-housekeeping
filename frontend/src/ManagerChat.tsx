@@ -5,6 +5,8 @@ import "./chat.css";
 
 type Target = { room: number; task: number; version: number };
 type Turn = {
+  view?: string;
+  roomStatus?: string;
   targets?: Target[];
   receipts?: string[];
   question: string;
@@ -22,7 +24,9 @@ const examples = [
 export function ManagerChat({
   jobs,
   refresh,
+  navigate,
 }: {
+  navigate: (tab: string, status?: string) => void;
   jobs?: {
     id: number;
     room: number;
@@ -72,11 +76,17 @@ export function ManagerChat({
     const recent = turns.slice(-19);
     setTurns([...recent, { question }]);
     try {
-      const { answer, time, targets } = await api("manager/chat", {
-        question,
-        previous,
-      });
-      setTurns([...recent, { question, answer, time, targets }]);
+      const { answer, time, targets, view, roomStatus } = await api(
+        "manager/chat",
+        {
+          question,
+          previous,
+        },
+      );
+      setTurns([
+        ...recent,
+        { question, answer, time, targets, view, roomStatus },
+      ]);
     } catch (err) {
       setTurns([
         ...recent,
@@ -261,6 +271,18 @@ export function ManagerChat({
                           {receipt}
                         </p>
                       ))}
+                      {turn.view && (
+                        <div>
+                          <button
+                            onClick={() => {
+                              dialog.current?.close();
+                              navigate(turn.view!, turn.roomStatus);
+                            }}
+                          >
+                            Open {turn.view}
+                          </button>
+                        </div>
+                      )}
                       {turn.time && <small>Hotel time · {turn.time}</small>}
                     </div>
                   )}

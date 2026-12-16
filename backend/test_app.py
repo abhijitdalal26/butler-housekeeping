@@ -1386,3 +1386,8 @@ def test_directory_matches_inventory(client):
     inventory = client.get("/api/inventory").json()["rooms"]
     assert rooms == {r["number"]:(r["status"],r["category"],r["arrival"]) for r in inventory}
     assert not client.get("/api/operations", headers=identity(client,"cleaner?cleaner=1")).json()["directory"]
+
+
+def test_chat_large_room_list():
+    from backend.manager import room_list
+    assert room_list(range(101, 601)) == "500 rooms (including 101, 102, 103)"

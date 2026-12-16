@@ -554,6 +554,18 @@ export function Operations({
           )}
           {role === "manager" ? (
             <ManagerChat
+              navigate={(view, roomStatus) => {
+                if (view === "Rooms") {
+                  resetRooms();
+                  setStatus(roomStatus ?? "");
+                }
+                if (view === "Team") {
+                  setStaffSearch("");
+                  setRosterFilter("On duty");
+                }
+                if (view === "Activity") showQueue("All work");
+                else setTab(view);
+              }}
               jobs={failure ? undefined : data?.jobs}
               refresh={refresh}
             />
