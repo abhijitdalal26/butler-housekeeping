@@ -28,6 +28,14 @@ import {
 } from "./model";
 import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
+import { RoomGrid, RushActions, QuickCounts } from "./Rush";
+import {
+  Workflow,
+  ChevronsUpDown,
+  LayoutGrid,
+  List,
+  CalendarCheck,
+} from "lucide-react";
 
 type Job = {
   workType: string;
@@ -92,6 +100,26 @@ type Summary = {
     at: string;
   }[];
 };
+function staffSummary(p: Person) {
+  const working = p.jobs.find((j) => j.started);
+  const queued = p.jobs.filter((j) => !j.started);
+  if (working)
+    return (
+      working.label +
+      " in room " +
+      working.room +
+      (queued.length ? " · " + queued.length + " queued" : "")
+    );
+  if (queued.length)
+    return (
+      queued.length +
+      " waiting · " +
+      queued[0].label +
+      " in room " +
+      queued[0].room
+    );
+  return availability(p);
+}
 function availability(p: Person) {
   if (p.status !== "On duty") return p.status;
   if (p.jobs.some((j) => j.started)) return "Working";
@@ -189,13 +217,40 @@ export function Operations({
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [now, setNow] = useState(Date.now());
-  const { data, refresh, failure, updated } = useSnapshot<Summary>(
+  const [grid, setGrid] = useState(true);
+  const pageSize = grid ? 50 : 20;
+  const {
+    data: snapshot,
+    refresh,
+    failure,
+    updated,
+  } = useSnapshot<Omit<Summary, "team"> & { team: Omit<Person, "jobs">[] }>(
     active
       ? tab === "Activity"
-        ? "operations?activity=true"
-        : "operations"
+        ? "operations?activity=true&compact=true"
+        : "operations?compact=true"
       : null,
   );
+  const data = useMemo(() => {
+    if (!snapshot) return;
+    const assigned = new Map<number, Job[]>();
+    for (const job of snapshot.jobs) {
+      if (job.owner === null) continue;
+      const list = assigned.get(job.owner) ?? [];
+      list.push(job);
+      assigned.set(job.owner, list);
+    }
+    return {
+      ...snapshot,
+      team: snapshot.team.map((p) => ({
+        ...p,
+        jobs: assigned.get(p.id) ?? [],
+      })),
+    };
+  }, [snapshot]);
+  useEffect(() => {
+    setNow(Date.now());
+  }, [snapshot, tab]);
   const results = useMemo(() => {
     if (!data || tab !== "Rooms") return;
     const cleaning = new Set(
@@ -222,12 +277,13 @@ export function Operations({
       .sort((a, b) => a.number - b.number);
     return {
       total: matches.length,
-      rooms: matches.slice(page * 20, (page + 1) * 20),
+      rooms: matches.slice(page * pageSize, (page + 1) * pageSize),
     };
-  }, [data, tab, status, arrival, floor, q, page]);
+  }, [data, tab, status, arrival, floor, q, page, pageSize]);
   useEffect(() => {
     if (
       !active ||
+      (tab === "Team" && expanded === undefined) ||
       tab === "Rooms" ||
       tab === "Requests" ||
       tab === "Reports" ||
@@ -237,7 +293,7 @@ export function Operations({
       return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [active, tab, logging]);
+  }, [active, tab, logging, expanded]);
   useEffect(() => {
     if (message) setConfirmation(message);
   }, [message]);
@@ -270,7 +326,11 @@ export function Operations({
       };
       setConfirmation(notices[action ?? ""] ?? "Saved");
     } catch (e) {
-      setError(String(e));
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not confirm the change. Check the latest status.",
+      );
     } finally {
       setBusy(false);
     }
@@ -505,12 +565,18 @@ export function Operations({
     setFilter(filter);
     setLimit(6);
   }
-  const sorted = [...jobs].sort(
-    (a, b) =>
-      Number(needsHelp(b)) - Number(needsHelp(a)) ||
-      Number(late(b)) - Number(late(a)) ||
-      Number(b.priority) - Number(a.priority) ||
-      Date.parse(a.due) - Date.parse(b.due),
+  // The order only changes when data changes or a deadline passes.
+  const overdueCount = jobs.filter(late).length;
+  const sorted = useMemo(
+    () =>
+      [...(data?.jobs ?? [])].sort(
+        (a, b) =>
+          Number(needsHelp(b)) - Number(needsHelp(a)) ||
+          Number(late(b)) - Number(late(a)) ||
+          Number(b.priority) - Number(a.priority) ||
+          Date.parse(a.due) - Date.parse(b.due),
+      ),
+    [data, overdueCount],
   );
   const stage = (j: Job) =>
     j.started ? "In progress" : j.owner ? "Queued" : "Unassigned";
@@ -548,9 +614,24 @@ export function Operations({
           <span className="property">The Grand Hotel</span>
           <div className="space" />
           {role === "manager" && (
-            <button onClick={() => openDesk(undefined, { type: "views" })}>
-              Roles
-            </button>
+            <>
+              <a
+                className="how-link desktop-how"
+                href="/explanation"
+                target="_blank"
+                rel="noopener"
+              >
+                <Workflow />
+                How it works
+              </a>
+              <button
+                className="switch-role"
+                aria-haspopup="dialog"
+                onClick={() => openDesk(undefined, { type: "views" })}
+              >
+                Switch role <ChevronsUpDown />
+              </button>
+            </>
           )}
           {role === "manager" ? (
             <ManagerChat
@@ -593,6 +674,17 @@ export function Operations({
                     ? "Supervisor dashboard"
                     : "Reception"}
             </small>
+            {role === "manager" && (
+              <a
+                className="how-link phone-how"
+                href="/explanation"
+                target="_blank"
+                rel="noopener"
+              >
+                <Workflow />
+                How it works
+              </a>
+            )}
             <h1>
               {personal
                 ? (people[0]?.name ?? "My shift")
@@ -724,21 +816,27 @@ export function Operations({
               )}
           </nav>
         )}
-        {confirmation && (
+        {busy && !logging && (
+          <div role="status" className="toast">
+            Saving changes…
+          </div>
+        )}
+        {confirmation && !busy && (
           <div role="status" className="toast">
             <CheckCircle2 />
             {confirmation}
           </div>
         )}
         {(failure || error) && (
-          <p role="alert">
+          <p role="alert" className="operation-error">
             {error || failure}{" "}
             <button
               onClick={() => {
-                refresh();
+                setError("");
+                void refresh();
               }}
             >
-              Retry
+              Refresh data
             </button>
           </p>
         )}
@@ -1147,7 +1245,7 @@ export function Operations({
                   <h2>Recent task transfers</h2>
                   {data.changes.length ? (
                     data.changes.map((c, i) => (
-                      <p key={i}>
+                      <div key={i} className="transfer-row">
                         <button
                           className="handoff-room"
                           onClick={() =>
@@ -1155,16 +1253,19 @@ export function Operations({
                           }
                         >
                           Room {c.room} <ArrowUpRight />
-                        </button>{" "}
-                        ·{" "}
-                        {c.reason === "Response overdue"
-                          ? "No response in time"
-                          : c.reason === "Shift coverage"
-                            ? "Duty changed"
-                            : c.reason}{" "}
-                        · {name(c.previous)} → {name(c.owner)} ·{" "}
-                        {elapsed(c.at, now)} min ago
-                      </p>
+                        </button>
+                        <span>
+                          {name(c.previous)} → <b>{name(c.owner)}</b>
+                        </span>
+                        <span data-late={c.reason === "Response overdue"}>
+                          {c.reason === "Response overdue"
+                            ? "No response in time"
+                            : c.reason === "Shift coverage"
+                              ? "Duty changed"
+                              : c.reason}
+                        </span>
+                        <small>{elapsed(c.at, now)} min ago</small>
+                      </div>
                     ))
                   ) : (
                     <p>No recent task transfers.</p>
@@ -1180,6 +1281,36 @@ export function Operations({
                     {onDuty.length} of {people.length} on duty
                   </small>
                 </h2>
+                <small>Choose a group, then a name to see assignments.</small>
+                <QuickCounts
+                  label="Filter by staff availability"
+                  current={rosterFilter}
+                  select={(v) => {
+                    setRosterFilter(v);
+                    setStaffSearch("");
+                    setExpanded(undefined);
+                  }}
+                  values={[
+                    "Available",
+                    "Working",
+                    "Queued",
+                    "On break",
+                    "Off duty",
+                    "Absent",
+                  ].map((key, i) => ({
+                    key,
+                    label: key === "Queued" ? "Waiting to start" : key,
+                    count: countStaff(key),
+                    color: [
+                      "#248263",
+                      "#486ca5",
+                      "#bd812a",
+                      "#8662a2",
+                      "#809290",
+                      "#ba412e",
+                    ][i],
+                  }))}
+                />
                 <div className="op-filters">
                   <input
                     placeholder="Name or employee ID"
@@ -1218,7 +1349,11 @@ export function Operations({
                   </p>
                 )}
                 {matchedStaff.map((p) => (
-                  <div key={p.id} className="op-person">
+                  <div
+                    key={p.id}
+                    className="op-person roster-line"
+                    data-follow={followUp(p)}
+                  >
                     <div className="op-title">
                       <button
                         aria-expanded={expanded === p.id}
@@ -1234,15 +1369,32 @@ export function Operations({
                       </button>
                       {duty(p)}
                     </div>
-                    <small className="op-assignment">
-                      {employeeNumber(p.id)} · Floor {p.floor} ·{" "}
-                      {p.jobs.find((j) => j.started)
-                        ? p.jobs.find((j) => j.started)?.label +
-                          " in " +
-                          p.jobs.find((j) => j.started)?.room
-                        : availability(p)}{" "}
-                      · {p.jobs.filter((j) => !j.started).length} queued
-                    </small>
+                    <div className="staff-work">
+                      <small className="op-assignment">
+                        {employeeNumber(p.id)} · Floor {p.floor} ·{" "}
+                        {staffSummary(p)}
+                      </small>
+                      <span
+                        className="work-slots"
+                        aria-label={p.jobs.length + " open tasks"}
+                      >
+                        {p.jobs.slice(0, 8).map((j) => (
+                          <i
+                            key={j.id}
+                            title={
+                              "Room " +
+                              j.room +
+                              " · " +
+                              j.label +
+                              " · " +
+                              stage(j)
+                            }
+                            data-state={late(j) ? "late" : stage(j)}
+                          />
+                        ))}
+                        {p.jobs.length > 8 && "+" + (p.jobs.length - 8)}
+                      </span>
+                    </div>
                     {!!p.timeouts && (
                       <small className="op-delay">
                         {p.timeouts} {p.timeouts === 1 ? "task" : "tasks"} moved
@@ -1298,11 +1450,50 @@ export function Operations({
               <section className="op-panel">
                 <div className="op-title">
                   <h2>Room directory</h2>
+                  <div className="room-view">
+                    {[true, false].map((v) => (
+                      <button
+                        key={String(v)}
+                        aria-pressed={grid === v}
+                        onClick={() => {
+                          setGrid(v);
+                          setPage(0);
+                        }}
+                      >
+                        {v ? (
+                          <>
+                            <LayoutGrid />
+                            Grid
+                          </>
+                        ) : (
+                          <>
+                            <List />
+                            List
+                          </>
+                        )}
+                      </button>
+                    ))}
+                  </div>
                   <span>
                     {results?.total ?? "…"}{" "}
                     {results?.total === 1 ? "room" : "rooms"}
                   </span>
                 </div>
+                <small>Hotel totals · Select a status to filter rooms</small>
+                <QuickCounts
+                  label="Hotel totals by condition"
+                  current={status}
+                  select={(v) => {
+                    setStatus(v);
+                    setPage(0);
+                  }}
+                  values={["occupied", "ready", "dirty"].map((key, i) => ({
+                    key,
+                    label: ["Occupied", "Ready", "Needs cleaning"][i],
+                    count: data.statuses[key],
+                    color: ["#546f97", "#298060", "#cc6531"][i],
+                  }))}
+                />
                 <div className="op-filters">
                   <input
                     aria-label="Room number"
@@ -1362,36 +1553,73 @@ export function Operations({
                 )}
                 {!results && <p role="status">Finding rooms…</p>}
                 {results?.total === 0 && <p>No rooms match. </p>}
-                {results?.rooms.map((r) => (
-                  <button
-                    className="op-room"
-                    key={r.number}
-                    onClick={() =>
-                      openDesk(r.number, { type: "detail", room: r.number })
-                    }
-                  >
-                    <strong>Room {r.number}</strong>
-                    <span>{r.category}</span>
-                    <b data-status={r.cleaning ? "cleaning" : r.status}>
-                      {r.cleaning ? "Cleaning in progress" : r.status}
-                    </b>
-                    {r.arrival && <small>Arrival today</small>}
-                    <span className="op-view">View room</span>
-                    <ChevronRight />
-                  </button>
-                ))}
-                {(page > 0 || (results?.total ?? 0) > 20) && (
+                {grid && results && results.total > 0 && (
+                  <>
+                    <div className="grid-key">
+                      <strong>
+                        {results.rooms.length > 0 &&
+                        Math.floor(results.rooms[0].number / 100) ===
+                          Math.floor(
+                            results.rooms[results.rooms.length - 1].number /
+                              100,
+                          )
+                          ? "Floor " + Math.floor(results.rooms[0].number / 100)
+                          : "Matching rooms"}
+                      </strong>
+                      <span>
+                        <CalendarCheck />
+                        Arrival today
+                      </span>
+                      <small>Choose a room for details</small>
+                    </div>
+                    <RoomGrid
+                      rooms={results.rooms}
+                      open={(number) =>
+                        openDesk(number, { type: "detail", room: number })
+                      }
+                    />
+                  </>
+                )}
+                {!grid &&
+                  results?.rooms.map((r) => (
+                    <button
+                      className="op-room"
+                      key={r.number}
+                      onClick={() =>
+                        openDesk(r.number, { type: "detail", room: r.number })
+                      }
+                    >
+                      <strong>Room {r.number}</strong>
+                      <span>{r.category}</span>
+                      <b data-status={r.cleaning ? "cleaning" : r.status}>
+                        {r.cleaning ? "Cleaning in progress" : r.status}
+                      </b>
+                      {r.arrival && <small>Arrival today</small>}
+                      <span className="op-view">View room</span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+                {(page > 0 || (results?.total ?? 0) > pageSize) && (
                   <div className="op-title">
-                    <button disabled={!page} onClick={() => setPage(page - 1)}>
+                    <button
+                      disabled={!page}
+                      onClick={() => {
+                        setPage(page - 1);
+                        window.scrollTo(0, 0);
+                      }}
+                    >
                       Previous
                     </button>
                     Page {page + 1} of{" "}
                     {results
-                      ? Math.max(1, Math.ceil(results.total / 20))
+                      ? Math.max(1, Math.ceil(results.total / pageSize))
                       : "..."}
                     <button
-                      disabled={(page + 1) * 20 >= (results?.total ?? 0)}
-                      onClick={() => setPage(page + 1)}
+                      disabled={(page + 1) * pageSize >= (results?.total ?? 0)}
+                      onClick={() => {
+                        setPage(page + 1);
+                        window.scrollTo(0, 0);
+                      }}
                     >
                       Next
                     </button>
@@ -1416,6 +1644,21 @@ export function Operations({
           </footer>
         )}
       </main>
+      {active && data && !logging && !personal && !reception && (
+        <RushActions
+          overdue={overdueCount}
+          coverage={jobs.filter(needsHelp).length}
+          queue={showQueue}
+          log={
+            role === "manager"
+              ? () => {
+                  setRequestError("");
+                  setLogging(true);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

@@ -26,6 +26,52 @@ function duration(seconds: number) {
     : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
 }
 
+function CompletionChart({ jobs }: { jobs: History["jobs"] }) {
+  const groups = Array<number>(6).fill(0);
+  const times: number[] = [];
+  for (const job of jobs) {
+    groups[Math.floor(Number(job.finished.slice(0, 2)) / 4)]++;
+    if (job.seconds !== null) times.push(job.seconds);
+  }
+  const peak = Math.max(...groups);
+  return (
+    <section className="completion-chart" aria-label="Completion summary">
+      <div>
+        <small>Average work time</small>
+        <strong>
+          {times.length
+            ? duration(
+                Math.round(times.reduce((sum, t) => sum + t, 0) / times.length),
+              )
+            : "Unavailable"}
+        </strong>
+        <small>
+          {times.length} of {jobs.length} {jobs.length === 1 ? "task" : "tasks"}{" "}
+          timed
+        </small>
+      </div>
+      <div>
+        <small>Tasks finished by time of day</small>
+        <div className="completion-bars">
+          {groups.map((count, i) => {
+            const label =
+              String(i * 4).padStart(2, "0") +
+              "–" +
+              String((i + 1) * 4).padStart(2, "0");
+            return (
+              <div key={i} title={label + " hours · " + count + " completed"}>
+                <strong>{count}</strong>
+                <i style={{ height: (count / peak) * 32 + "px" }} />
+                <small>{label}</small>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function JobHistory({
   board,
 }: {
@@ -86,6 +132,7 @@ export function JobHistory({
           <p role="status">
             {data.jobs.length} completed · {data.timezone}
           </p>
+          {data.jobs.length > 0 && <CompletionChart jobs={data.jobs} />}
           {!data.jobs.length && <p>No completed jobs for this selection.</p>}
           {data.jobs.map((job) => (
             <article className="job-record" key={job.id}>

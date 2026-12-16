@@ -579,9 +579,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .op-panel,
-  .op-job,
-  .ops .toast {
-    animation: op-enter 0.22s ease-out both;
+  .op-job {
+    animation: op-enter 0.14s ease-out;
   }
   .op-metrics button,
   .op-floors button,
@@ -603,8 +602,8 @@
   }
   @keyframes op-enter {
     from {
-      opacity: 0;
-      transform: translateY(5px);
+      opacity: 0.78;
+      transform: translateY(2px);
     }
     to {
       opacity: 1;

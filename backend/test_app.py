@@ -1391,3 +1391,15 @@ def test_directory_matches_inventory(client):
 def test_chat_large_room_list():
     from backend.manager import room_list
     assert room_list(range(101, 601)) == "500 rooms (including 101, 102, 103)"
+
+
+def test_compact_operations_preserves_assignments_and_role_scope(client):
+    for headers in ({}, identity(client, "cleaner?cleaner=1")):
+        normal = client.get("/api/operations", headers=headers).json()
+        compact = client.get("/api/operations?compact=true", headers=headers).json()
+        assert compact["jobs"] == normal["jobs"]
+        for person in normal["team"]:
+            assert person.pop("jobs") == [
+                job for job in compact["jobs"] if job["owner"] == person["id"]
+            ]
+        assert compact["team"] == normal["team"]

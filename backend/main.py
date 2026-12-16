@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from sqlalchemy import String, func, select, text
-from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, raiseload
 
 from . import ai, db, dispatch, manager
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
@@ -1422,11 +1422,14 @@ def run_dispatch():
 @app.get("/api/operations")
 def operations(
     user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")],
+    background: BackgroundTasks,
     activity: bool = False,
+    compact: bool = False,
 ):
     db.refresh_arrivals(now().date())
     if os.getenv("VERCEL"):
-        dispatch.tick_if_due()
+        # The scheduled sweep remains the fallback when the dashboard is closed.
+        background.add_task(dispatch.tick_if_due)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
         rooms = s.execute(
@@ -1439,18 +1442,21 @@ def operations(
                 "name": c.name,
                 "floor": d.floor,
                 "status": d.status,
-                "jobs": [],
+                **({} if compact else {"jobs": []}),
             }
             for c, d in people
         }
-        priority = set(
-            s.scalars(
-                select(db.CleaningPriority.task).join(Task).where(Task.closed.is_(None))
-            )
-        )
         jobs = []
         work = (
-            select(Task, dispatch.Ticket, db.WorkStarted.at, Room.version)
+            select(
+                Task,
+                dispatch.Ticket,
+                db.WorkStarted.at,
+                Room.version,
+                db.CleaningPriority.task,
+            )
+            .options(raiseload(Task.origin))
+            .outerjoin(db.CleaningPriority, db.CleaningPriority.task == Task.id)
             .join(Room, Room.number == Task.room)
             .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
             .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
@@ -1474,7 +1480,7 @@ def operations(
                 )
             ):
                 instructions.setdefault(number, []).append(description)
-        for task, clock, started, version in s.execute(work):
+        for task, clock, started, version, priority in s.execute(work):
             job = {
                 "id": task.id,
                 "room": task.room,
@@ -1486,7 +1492,7 @@ def operations(
                 "owner": task.cleaner,
                 "started": started,
                 "version": version,
-                "priority": task.id in priority,
+                "priority": priority is not None,
                 "instructions": instructions.get(task.room, []),
                 "respondBy": clock.offered + dispatch.response_window()
                 if clock and task.cleaner and not (clock.acknowledged or started)
@@ -1496,7 +1502,7 @@ def operations(
                 "ack": bool(clock and clock.acknowledged),
             }
             jobs.append(job)
-            if task.cleaner in team:
+            if not compact and task.cleaner in team:
                 team[task.cleaner]["jobs"].append(job)
         changes = (
             []
@@ -1544,6 +1550,7 @@ def operations(
                 }
                 for t, role in s.execute(
                     select(Task, db.JobCompletion.role)
+                    .options(raiseload(Task.origin))
                     .join(db.JobCompletion, db.JobCompletion.task == Task.id)
                     .where(Task.closed >= midnight)
                     .order_by(Task.closed.desc(), Task.id.desc())

@@ -7,10 +7,12 @@ export function useSnapshot<T>(path: string | null, revision = 0) {
   const [updated, setUpdated] = useState<Date>();
   const [failure, setFailure] = useState("");
   const sequence = useRef(0);
+  const currentPath = useRef(path);
   const pending = useRef<AbortController | undefined>(undefined);
   const expired = failure.includes("expired");
   const refresh = useCallback(async () => {
-    if (!path || expired) return;
+    // A write can finish after its tab or modal has closed.
+    if (!path || expired || path !== currentPath.current) return;
     const id = ++sequence.current;
     pending.current?.abort();
     const controller = new AbortController();
@@ -36,6 +38,7 @@ export function useSnapshot<T>(path: string | null, revision = 0) {
   }, [path, expired]);
 
   useEffect(() => {
+    currentPath.current = path;
     if (!path || expired) return;
     const poll = () => {
       if (!document.hidden && !pending.current) refresh();
@@ -50,6 +53,7 @@ export function useSnapshot<T>(path: string | null, revision = 0) {
     window.addEventListener("pageshow", poll);
     window.addEventListener("online", reconnect);
     return () => {
+      currentPath.current = null;
       sequence.current++;
       pending.current?.abort();
       pending.current = undefined;
