@@ -264,7 +264,7 @@ class LastSweep(db.Base):
 def tick_if_due():
     from sqlalchemy.orm import Session
 
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         if not s.scalar(text("select pg_try_advisory_xact_lock(11284)")):
             return
         stamp = s.get(LastSweep, 1)

@@ -477,7 +477,7 @@ export function Guest() {
   const openRequest = pendingReply ?? records.find(r=>/Processing|Assigned|In progress|Finding a housekeeper|Under review|With manager|of .* completed/.test(r.status));
   const processing = records.some((r) => r.status === "Processing");
   useEffect(() => {
-    if (room) history.replaceState({ stay }, "", "/guest/room-" + room.number);
+    if (room) history.replaceState(history.state, "", "/guest/room-" + room.number);
   }, [room?.number]);
   useEffect(() => {
     const reload = () => location.reload();
@@ -774,7 +774,7 @@ export function Guest() {
               <Send /> Send
             </button>
           </div>
-          <small>Shared demo · Use fictional requests only</small>
+          <small>Sample shift · Use fictional requests only</small>
         </form>
       </section>
     </main>

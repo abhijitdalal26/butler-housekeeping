@@ -1,4 +1,5 @@
 import os
+from contextvars import ContextVar
 from datetime import date, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -14,6 +15,19 @@ engine = create_engine(
     pool_pre_ping=True,
     connect_args={"prepare_threshold": None, "connect_timeout": 10},
 )
+
+
+# Request-local routing keeps all staff roles and background work in one hotel.
+sample_schema: ContextVar[str | None] = ContextVar("sample_schema", default=None)
+
+
+def hotel():
+    schema = sample_schema.get()
+    return (
+        engine.execution_options(schema_translate_map={None: schema})
+        if schema
+        else engine
+    )
 
 
 def now():
@@ -208,7 +222,7 @@ class DemoDay(Base):
 
 def refresh_arrivals(today: date):
     """Simulate the morning arrivals feed once per hotel day, even across workers."""
-    with Session(engine) as s, s.begin():
+    with Session(hotel()) as s, s.begin():
         if s.get(DemoDay, today):
             return
         s.execute(text("select pg_advisory_xact_lock(11280)"))

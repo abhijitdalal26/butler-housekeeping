@@ -154,7 +154,7 @@ function RequestForm({
               ))}
             </div>
           )}
-          <p>Shared demo. Please use fictional requests only.</p>
+          <p>Sample shift. Please use fictional requests only.</p>
           <button className="primary" disabled={!valid || !message.trim()}>
             {busy ? (
               <>
@@ -670,36 +670,16 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
         <strong>{r.status}</strong>
         {r.category}
         {canSetArrival ? (
-          <button
-            type="button"
-            className="arrival-toggle"
-            role="switch"
-            aria-checked={r.arrival}
-            aria-label="Arrival today"
-            onClick={() =>
-              run(
-                "rooms/" + n + "/arrival",
-                { arrival: !r.arrival, version: r.version },
-                "Room " +
-                  n +
-                  (r.arrival ? " · Arrival removed" : " · Arrival today"),
-                { room: r, arrival: !r.arrival },
-              )
-            }
-          >
-            <Clock3 /> Arrival today
-            <span className="space" />
-            {r.arrival ? "On" : "Off"}
-            <span className="track" aria-hidden="true" />
-          </button>
-        ) : (
-          r.arrival && (
-            <span className="arrival">
-              <Clock3 />
-              Arrival today
-            </span>
-          )
-        )}
+          <label className="schedule-date">Expected arrival
+            <input type="date" min={b.date} defaultValue={r.arrivalDate ?? ""} key={r.version}
+              onChange={(e) => {
+                const day=e.target.value;
+                if (e.target.validity.valid && day && day!==r.arrivalDate)
+                  run("rooms/"+n+"/arrival",{arrival:true,day,version:r.version},"Room "+n+" · Arrival "+day);
+              }}/>
+            {r.arrivalDate && <button type="button" onClick={()=>run("rooms/"+n+"/arrival",{arrival:false,version:r.version},"Arrival removed")}>Clear</button>}
+          </label>
+        ) : r.arrivalDate && <span className="arrival"><Clock3 />{r.arrival ? "Arrival today" : r.arrivalDate}</span>}
       </div>
       {p.welcome && r.guestLink && (
         <strong role="status">Checked in · Guest link ready</strong>
@@ -760,9 +740,13 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
             <div className="task" key={t.id}>
               <strong>
                 {t.description}
+                {t.priority && " · Priority"}
                 {t.started && " · In progress"}
               </strong>
               <TaskBadges origin={t.origin} />
+              {role==="manager" && t.kind==="turnover" && !t.started && !t.priority && (
+                <button className="action" onClick={()=>run("manager/dispatch",{targets:[{room:n,task:t.id,version:r.version}]},"Priority cleaning · Room "+n)}>Prioritize cleaning</button>
+              )}
               <button
                 className="row"
                 onClick={() =>

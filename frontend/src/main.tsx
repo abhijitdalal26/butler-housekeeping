@@ -1,3 +1,4 @@
+import { Sample } from "./shift";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/newsreader";
@@ -132,11 +133,15 @@ createRoot(document.getElementById("root")!).render(
     </Suspense>
   ) : role === "guest" ? (
     <Guest />
-  ) : role === "cleaner" ? (
-    <Picker>
-      <Staff />
-    </Picker>
   ) : (
-    <Staff />
+    <Sample>
+      {role === "cleaner" ? (
+        <Picker>
+          <Staff />
+        </Picker>
+      ) : (
+        <Staff />
+      )}
+    </Sample>
   ),
 );

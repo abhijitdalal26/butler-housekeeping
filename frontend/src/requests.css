@@ -342,7 +342,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .due-strip button,
-.ops .practice-launch {
+.ops .restart-shift {
   gap: 8px;
   padding: 10px 12px;
   background: #eef4ef;
@@ -357,7 +357,7 @@
 }
 .due-strip button[aria-pressed="true"],
 .due-strip button:hover,
-.ops .practice-launch:hover {
+.ops .restart-shift:hover {
   background: #184537;
   color: white;
 }
@@ -386,41 +386,12 @@
 .week-bars button:hover {
   background: #d6e8df;
 }
-.ops dialog.practice {
-  padding: 24px;
-  width: min(480px, 94vw);
-  color: var(--ink);
-  border: 0;
-  border-radius: 18px;
-}
-.practice h2 {
-  margin: 22px 0;
-}
-.practice progress {
-  width: 100%;
-  accent-color: #217357;
-  margin: 10px 0;
-}
-.practice-time {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 17px;
-  font-weight: 650;
-}
-.practice p {
-  min-height: 60px;
-  line-height: 1.5;
-}
-.practice .primary {
-  padding: 12px 16px;
-}
 @media (max-width: 1100px) {
   .request-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ops .op-tools:has(.practice-launch),
-  .ops .op-heading:has(.practice-launch) {
+  .ops .op-tools:has(.restart-shift),
+  .ops .op-heading:has(.restart-shift) {
     flex-wrap: wrap;
   }
 }
@@ -457,11 +428,11 @@
   .week-bars button {
     font-size: 10px;
   }
-  .ops .op-tools .practice-launch {
+  .ops .op-tools .restart-shift {
     padding: 8px;
     font-size: 12px;
   }
-  .ops .op-tools:has(.practice-launch) .primary {
+  .ops .op-tools:has(.restart-shift) .primary {
     font-size: 12px;
     padding: 8px;
   }
@@ -488,9 +459,6 @@
 }
 .request-next .action {
   flex-shrink: 0;
-}
-.ops .practice h2 {
-  margin: 20px 0;
 }
 @media (max-width: 680px) {
   .requests .op-title .last-updated {
@@ -524,5 +492,65 @@
   }
   .request-cards .job-record .request-next {
     flex-wrap: wrap;
+  }
+}
+
+.arrival-calendar {
+  margin: 16px 0 22px;
+}
+.arrival-calendar > div {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.ops .arrival-calendar button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 12px;
+  background: #f3f6f3;
+  padding: 12px;
+  border: 1px solid #dce7df;
+  gap: 4px;
+  font-size: 13px;
+}
+.ops .arrival-calendar button:hover {
+  border-color: #297053;
+}
+.ops .arrival-calendar button strong {
+  font-size: 23px;
+}
+.ops .arrival-calendar button[aria-pressed="true"],
+.ops .arrival-calendar button[aria-pressed="true"] small {
+  background: #194c3b;
+  color: white;
+}
+.schedule-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.schedule-date input {
+  padding: 8px;
+  border: 1px solid #bccdc3;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+}
+@media (max-width: 900px) {
+  .arrival-calendar > div {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .ops .arrival-calendar button {
+    padding: 7px;
+    font-size: 11px;
+  }
+  .ops .arrival-calendar button small {
+    font-size: 10px;
   }
 }

@@ -1,3 +1,4 @@
+import { shiftKey } from "./shift";
 export type TaskOrigin = {
   processed: "standard" | "ai" | "staff" | null;
   assignment: "auto" | "reassigned" | "manual" | null;
@@ -28,6 +29,7 @@ export type Room = {
   status: "dirty" | "ready" | "occupied";
   version: number;
   arrival: boolean;
+  arrivalDate?: string | null;
   tasks: Task[];
   notes: string[];
   messages: {
@@ -149,16 +151,21 @@ let cleanerId: number | undefined;
 
 // Keep access scoped to this browser history entry, including reloads.
 // Opening /guest directly must never reuse another tab's stay.
-const stayToken =
+const guestCode =
   role === "guest"
     ? ((location.hash ? location.hash.slice(1) : history.state?.stay) ?? "")
     : "";
+const [stayToken, hotel] = String(guestCode).split(".");
 export const stay: string =
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(stayToken)
     ? stayToken
     : "";
 if (role === "guest") {
-  history.replaceState(stay ? { stay } : null, "", location.pathname);
+  history.replaceState(
+    stay ? { stay: guestCode } : null,
+    "",
+    location.pathname,
+  );
 } else if (role !== "cleaner" && role !== "explanation") {
   const tab = new URLSearchParams(location.search).get("tab");
   const path = role === "manager" ? "/" : "/" + role;
@@ -217,8 +224,10 @@ export async function api(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (path === "guest" || path.startsWith("guest/")) headers["X-Stay"] = stay;
-  else if (!path.startsWith("demo/")) {
+  if (path === "guest" || path.startsWith("guest/")) {
+    headers["X-Stay"] = stay;
+    if (hotel) headers["X-Guest-Hotel"] = hotel;
+  } else if (!path.startsWith("demo/")) {
     const cleaner = role === "cleaner" ? "?cleaner=" + cleanerId : "";
     workspace ??= api("demo/" + role + cleaner)
       .then((r) => r.token)
@@ -228,6 +237,7 @@ export async function api(
       });
     headers["X-Workspace"] = await workspace;
   }
+  if (role !== "guest" && shiftKey()) headers["X-Sample"] = shiftKey()!;
   const options: RequestInit = {
     cache: "no-store",
     method:

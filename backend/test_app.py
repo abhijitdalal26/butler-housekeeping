@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from backend import ai, db, main
+from backend import ai, db, main, sample
 
 
 @pytest.fixture
@@ -1428,3 +1428,53 @@ def test_inbox_deadlines_and_week(client, monkeypatch):
         client.get("/api/history?days=7&day=" + tomorrow).json()["jobs"][0]["id"] == key
     )
     assert client.get("/api/history?days=8").status_code == 422
+
+
+def test_sample_shift(client):
+    from datetime import timedelta
+    from sqlalchemy.orm import Session
+
+    def start(previous=None):
+        key = client.post("/api/sample", json={"previous": previous}).json()["key"]
+        headers = {"X-Sample": key}
+        headers["X-Workspace"] = client.get(
+            "/api/demo/manager", headers=headers
+        ).json()["token"]
+        return headers
+
+    def read(headers):
+        return client.get("/api/operations", headers=headers).json()
+
+    try:
+        a, b = start(), start()
+        data = read(a)
+        assert data["statuses"] == {"occupied": 350, "ready": 110, "dirty": 40}
+        assert len(data["jobs"]) == 44 and len(data["team"]) == 40
+        assert list(data["scheduled"].values()).count(data["date"]) == 32
+        assert data["arrivals"] == 12
+        tomorrow = (db.now().date() + timedelta(days=1)).isoformat()
+        change = {"arrival": True, "day": tomorrow, "version": 1}
+        path = "/api/rooms/104/arrival"
+        assert client.patch(path, headers=a, json=change).is_success
+        assert client.patch(path, headers=a, json=change).status_code == 409
+        assert read(a)["scheduled"]["104"] == tomorrow
+        assert read(b)["scheduled"]["104"] == data["date"]
+        link = client.get("/api/board?number=407", headers=a).json()["rooms"][0][
+            "guestLink"
+        ]
+        stay, code = link.split("#")[1].split(".")
+        guest = {"X-Stay": stay, "X-Guest-Hotel": code}
+        assert client.get("/api/guest", headers=guest).is_success
+        assert (
+            client.get("/api/demo/manager", headers={"X-Sample": code}).status_code
+            == 410
+        )
+        fresh = start(a["X-Sample"])
+        assert client.get("/api/operations", headers=a).status_code == 410
+        assert client.get("/api/guest", headers=guest).status_code == 410
+        assert read(fresh)["scheduled"]["104"] == data["date"]
+        assert read(b)["statuses"] == data["statuses"]
+    finally:
+        with Session(db.engine) as s, s.begin():
+            s.query(sample.Shift).update({"expires": db.now() - timedelta(minutes=1)})
+        sample.cleanup()

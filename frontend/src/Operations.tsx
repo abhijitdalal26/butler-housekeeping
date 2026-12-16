@@ -1,4 +1,4 @@
-import { Practice } from "./Practice";
+import { Restart } from "./shift";
 import { ManagerChat } from "./ManagerChat";
 import { JobHistory } from "./history";
 import { RequestList } from "./RequestHistory";
@@ -69,6 +69,7 @@ type Summary = {
     arrival: boolean;
     numbers: number[];
   }[];
+  scheduled: Record<number, string>;
   date: string;
   occupied: Record<string, number>;
   incoming: { id: string; room: number; message: string; at: string }[];
@@ -212,6 +213,7 @@ export function Operations({
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [quickRoom, setQuickRoom] = useState("");
+  const [arrivalDay, setArrivalDay] = useState("");
   const [arrival, setArrival] = useState(false);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("All work");
@@ -266,16 +268,15 @@ export function Operations({
       data.jobs.filter((j) => j.turnover && j.started).map((j) => j.room),
     );
     const matches = data.directory
-      .filter(
-        (group) =>
-          (!status || group.status === status) && (!arrival || group.arrival),
-      )
+      .filter((group) => !status || group.status === status)
       .flatMap(({ numbers, ...group }) =>
         numbers
           .filter(
             (number) =>
               (!floor || Math.floor(number / 100) === Number(floor)) &&
-              String(number).includes(q.trim()),
+              String(number).includes(q.trim()) &&
+              (!arrival ||
+                data.scheduled[number] === (arrivalDay || data.date)),
           )
           .map((number) => ({
             ...group,
@@ -288,7 +289,7 @@ export function Operations({
       total: matches.length,
       rooms: matches.slice(page * pageSize, (page + 1) * pageSize),
     };
-  }, [data, tab, status, arrival, floor, q, page, pageSize]);
+  }, [data, tab, status, arrival, arrivalDay, floor, q, page, pageSize]);
   useEffect(() => {
     if (
       !active ||
@@ -317,6 +318,7 @@ export function Operations({
     setPage(0);
     setStatus("");
     setArrival(false);
+    setArrivalDay("");
   }
   async function change(path: string, body: unknown = {}) {
     setBusy(true);
@@ -327,6 +329,7 @@ export function Operations({
       setAssign(undefined);
       const action = path.split("?")[0].split("/").pop();
       const notices: Record<string, string> = {
+        dispatch: "Cleaning marked as priority",
         duty: "Duty status updated",
         assignee: "Assignment updated",
         start: "Task started",
@@ -549,22 +552,36 @@ export function Operations({
             Update staffing
           </button>
         ) : (
-          <button
-            onClick={() => {
-              if (
-                !j.started ||
-                window.confirm(
-                  "Confirm the current housekeeper has stopped work in room " +
-                    j.room +
-                    " before transferring this job.",
+          <div className="op-actions">
+            {role === "manager" && j.turnover && !j.started && !j.priority && (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  change("manager/dispatch", {
+                    targets: [{ room: j.room, task: j.id, version: j.version }],
+                  })
+                }
+              >
+                Prioritize
+              </button>
+            )}
+            <button
+              onClick={() => {
+                if (
+                  !j.started ||
+                  window.confirm(
+                    "Confirm the current housekeeper has stopped work in room " +
+                      j.room +
+                      " before transferring this job.",
+                  )
                 )
-              )
-                setAssign(j.id);
-            }}
-          >
-            {j.started ? "Transfer" : j.owner ? "Reassign" : "Assign"}{" "}
-            <ChevronRight />
-          </button>
+                  setAssign(j.id);
+              }}
+            >
+              {j.started ? "Transfer" : j.owner ? "Reassign" : "Assign"}{" "}
+              <ChevronRight />
+            </button>
+          </div>
         )}
       </div>
     );
@@ -716,7 +733,7 @@ export function Operations({
             </h1>
           </div>
           <div className="op-tools">
-            {role === "manager" && tab === "Overview" && <Practice />}
+            {role === "manager" && tab === "Overview" && <Restart />}
             {tab !== "Requests" && <LastUpdated at={updated} />}
             {(role === "manager" || reception) && (
               <button
@@ -911,6 +928,7 @@ export function Operations({
                         data.arrivals,
                         "Arrivals needing cleaning",
                         () => {
+                          setArrivalDay("");
                           setArrival(true);
                           setStatus("dirty");
                           setFloor("");
@@ -1288,6 +1306,7 @@ export function Operations({
                             data-waiting={!!f.waiting}
                             onClick={() => {
                               setFloor(String(f.floor));
+                              setArrivalDay("");
                               setArrival(!!f.arriving);
                               setStatus(f.waiting ? "dirty" : "");
                               setPage(0);
@@ -1559,6 +1578,56 @@ export function Operations({
                     {results?.total === 1 ? "room" : "rooms"}
                   </span>
                 </div>
+                <div className="arrival-calendar">
+                  <strong>Expected arrivals</strong>
+                  <small> Select a day to see rooms · Hotel time</small>
+                  <div>
+                    {Array.from({ length: 7 }, (_, i) => {
+                      const date = new Date(
+                        Date.parse(data.date) + i * 86400000,
+                      );
+                      const day = date.toISOString().slice(0, 10);
+                      const label = date.toLocaleDateString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      });
+                      const count = Object.values(data.scheduled).filter(
+                        (d) => d === day,
+                      ).length;
+                      const dirty = data.directory
+                        .filter((g) => g.status === "dirty")
+                        .flatMap((g) => g.numbers)
+                        .filter((n) => data.scheduled[n] === day).length;
+                      const selected =
+                        arrival && (arrivalDay || data.date) === day;
+                      return (
+                        <button
+                          key={day}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            resetRooms();
+                            if (!selected) {
+                              setArrivalDay(day);
+                              setArrival(true);
+                            }
+                          }}
+                        >
+                          <span>{i ? label : "Today"}</span>
+                          <strong>{count}</strong>
+                          <small>
+                            {dirty
+                              ? dirty + " to clean"
+                              : count
+                                ? "All ready"
+                                : "No arrivals"}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <small>Hotel totals · Select a status to filter rooms</small>
                 <QuickCounts
                   label="Hotel totals by condition"
@@ -1617,15 +1686,17 @@ export function Operations({
                     ))}
                   </select>
                   <label>
+                    Arrival date{" "}
                     <input
-                      type="checkbox"
-                      checked={arrival}
+                      type="date"
+                      min={data.date}
+                      value={arrival ? arrivalDay || data.date : ""}
                       onChange={(e) => {
-                        setArrival(e.target.checked);
-                        setPage(0);
+                        resetRooms();
+                        setArrivalDay(e.target.value);
+                        setArrival(!!e.target.value);
                       }}
-                    />{" "}
-                    Arrivals today
+                    />
                   </label>
                 </div>
                 {(floor || status || q || arrival) && (
@@ -1674,7 +1745,13 @@ export function Operations({
                       <b data-status={r.cleaning ? "cleaning" : r.status}>
                         {r.cleaning ? "Cleaning in progress" : r.status}
                       </b>
-                      {r.arrival && <small>Arrival today</small>}
+                      {data.scheduled[r.number] && (
+                        <small>
+                          {r.arrival
+                            ? "Arrival today"
+                            : "Due " + data.scheduled[r.number].slice(5)}
+                        </small>
+                      )}
                       <span className="op-view">View room</span>
                       <ChevronRight />
                     </button>

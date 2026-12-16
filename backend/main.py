@@ -17,7 +17,7 @@ from sqlalchemy import String, func, or_, select, text
 from sqlalchemy import case as sql_case
 from sqlalchemy.orm import Session, contains_eager, joinedload, raiseload
 
-from . import ai, db, dispatch, manager
+from . import ai, db, dispatch, manager, sample
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
 
 
@@ -49,6 +49,8 @@ async def startup(app):
 
 
 app = FastAPI(lifespan=startup)
+app.add_middleware(sample.Scope)
+app.include_router(sample.router)
 
 
 def team_label(t):
@@ -95,7 +97,7 @@ def enter(
     cleaner: int | None = None,
 ):
     # Public demo only. Each tab uses one opaque workspace token.
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         if role == "cleaner" and cleaner is None:
             cleaners = [
                 {"id": c.id, "name": c.name}
@@ -151,7 +153,7 @@ def enter(
 
 def allow(*roles):
     def authorize(x_workspace: str = Header(default="")):
-        with Session(db.engine) as s:
+        with Session(db.hotel()) as s:
             w = s.get(db.Workspace, x_workspace)
             if not w or w.role not in ("manager", *roles):
                 raise HTTPException(
@@ -173,7 +175,7 @@ def guest_room(s, stay):
 
 @app.get("/api/guest")
 def guest(x_stay: Annotated[UUID, Header()]):
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         r = guest_room(s, x_stay)
         history = []
         updates = {}
@@ -343,7 +345,7 @@ def board(
 ):
     today = now().date()
     db.refresh_arrivals(today)
-    with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
+    with Session(db.hotel().execution_options(isolation_level="REPEATABLE READ")) as s:
 
         def scoped(column):
             return column == number if number is not None else True
@@ -375,13 +377,21 @@ def board(
                 "category": r.category,
                 "status": r.status,
                 "arrival": r.arrival == today,
+                "arrivalDate": r.arrival if r.arrival and r.arrival >= today else None,
                 **({"guestName": names[r.stay]} if r.stay in names else {}),
                 "version": r.version,
                 "tasks": [],
                 "notes": [],
                 "messages": [],
                 **(
-                    {"guestLink": f"/guest/room-{r.number}#{r.stay}"}
+                    {
+                        "guestLink": f"/guest/room-{r.number}#{r.stay}"
+                        + (
+                            "." + db.sample_schema.get()[8:]
+                            if db.sample_schema.get()
+                            else ""
+                        )
+                    }
                     if r.stay and user.role in ("manager", "reception")
                     else {}
                 ),
@@ -628,15 +638,19 @@ def transition(s, r, kind, at):
 class ArrivalUpdate(BaseModel, extra="forbid", strict=True):
     arrival: bool
     version: int
+    day: Annotated[date, Field(strict=False)] | None = None
 
 
 @app.patch("/api/rooms/{number}/arrival", dependencies=[allow("reception")])
 def update_arrival(number: int, data: ArrivalUpdate):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         r = lock(s, number, data.version)
         if r.status not in ("dirty", "ready"):
             conflict("Only dirty or ready rooms can have an expected arrival.")
-        target = now().date() if data.arrival else None
+        today = now().date()
+        if data.day and (not data.arrival or data.day < today):
+            raise HTTPException(422, "Choose today or a future date.")
+        target = (data.day or today) if data.arrival else None
         if r.arrival != target:
             r.arrival = target
             r.version += 1
@@ -662,7 +676,7 @@ def change(
     data: CheckIn | None = None,
     version: int | None = None,
 ):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         r = lock(s, number, version)
         if r.status != ("occupied" if action == "checkout" else "ready"):
             conflict("Room status already changed.")
@@ -692,7 +706,7 @@ def task_room(s, id, version):
 
 @app.patch("/api/tasks/{id}/assignee", dependencies=[allow("supervisor")])
 def assign(id: int, data: Assignment, version: int | None = None):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         task, _ = task_room(s, id, version)
         if not s.get(Cleaner, data.cleaner):
             raise HTTPException(404, "Cleaner not found.")
@@ -714,7 +728,7 @@ def assign(id: int, data: Assignment, version: int | None = None):
 def start_task(
     id: int, user: Annotated[db.Workspace, allow("cleaner")], version: int | None = None
 ):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         task, _ = task_room(s, id, version)
         if not task.cleaner or (
             user.role == "cleaner" and user.cleaner != task.cleaner
@@ -745,7 +759,7 @@ def complete(
     user: Annotated[db.Workspace, allow("cleaner", "supervisor")],
     version: int | None = None,
 ):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         task, r = task_room(s, id, version)
         if user.role == "cleaner" and task.cleaner != user.cleaner:
             raise HTTPException(403, "Only complete work assigned to you.")
@@ -793,7 +807,7 @@ def job_history(
     )
     if cleaner is not None:
         query = query.where(Task.cleaner == cleaner)
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         return {
             "timezone": str(db.zone),
             "jobs": [
@@ -880,7 +894,7 @@ class GuestMessage(GuestReply):
 def guest_request(
     data: GuestMessage, x_stay: Annotated[UUID, Header()], background: BackgroundTasks
 ):
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         number = guest_room(s, x_stay).number
     return submit(Submission(**data.model_dump(), room=number), str(x_stay), background)
 
@@ -924,7 +938,7 @@ def submit(
     data: Submission, stay: str | None = None, background: BackgroundTasks | None = None
 ):
     id = str(data.id)
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11281)"))
         prev = s.get(Request, id)
         if prev:
@@ -971,7 +985,7 @@ def reply(
     background: BackgroundTasks,
 ):
     id = str(source)
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11281)"))
         room = guest_room(s, x_stay)
         number = room.number
@@ -1029,7 +1043,7 @@ def process_message(id, number, message, *, ask_guest, context=None):
             )
         else:
             reason = "Daily AI limit reached."
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         r = lock(s, number)
         req = s.get(Request, id, with_for_update=True)
         if req.status == "processing":
@@ -1061,7 +1075,7 @@ class Escalate(BaseModel):
 
 @app.post("/api/requests/{id}/escalate", dependencies=[allow("supervisor")])
 def escalate(id: str, data: Escalate):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         req = s.get(Request, id, with_for_update=True)
         if not req:
             raise HTTPException(404, "Request not found.")
@@ -1081,7 +1095,7 @@ class Decision(BaseModel):
 
 @app.post("/api/requests/{id}/decision", dependencies=[allow()])
 def decide(id: str, data: Decision):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         case = s.get(db.Escalation, id, with_for_update=True)
         if not case:
             raise HTTPException(404, "Escalation not found.")
@@ -1095,7 +1109,7 @@ def decide(id: str, data: Decision):
 
 @app.post("/api/requests/{id}/resolve", dependencies=[allow("supervisor")])
 def resolve(id: str, data: Resolution):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         n = s.scalar(select(Request.room).where(Request.id == id))
         if not n:
             raise HTTPException(404, "Request not found.")
@@ -1122,7 +1136,7 @@ class Booking(BaseModel):
 
 @app.post("/api/booking-events", dependencies=[allow()])
 def booking(data: Booking):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11282)"))
         previous = s.get(Event, data.event_id)
         if previous:
@@ -1261,7 +1275,7 @@ def request_records(
         stmt = stmt.where(
             Request.created >= start, Request.created < start + timedelta(days=1)
         )
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         if counts is not None:
             grouped = (
                 stmt.order_by(None)
@@ -1366,7 +1380,7 @@ class Dispatch(BaseModel, extra="forbid"):
 @app.post("/api/manager/dispatch", dependencies=[allow()])
 def prioritize_jobs(data: Dispatch):
     # Lock in room order. A stale batch must never change a later stay or partial list.
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         jobs = []
         for target in sorted(data.targets, key=lambda t: t.room):
             r = lock(s, target.room, target.version)
@@ -1441,7 +1455,7 @@ def manager_chat(chat: manager.Chat, user: Annotated[db.Workspace, allow()]):
 
     snapshot = board(user)
     if query.topic == "workload":
-        with Session(db.engine) as s:
+        with Session(db.hotel()) as s:
             working = set(
                 s.scalars(
                     select(dispatch.Duty.cleaner).where(
@@ -1485,7 +1499,7 @@ def duty_change(
 ):
     if user.role == "cleaner" and user.cleaner != cleaner:
         raise HTTPException(403, "Choose your own shift.")
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         s.execute(text("select pg_advisory_xact_lock(11283)"))
         duty = s.get(dispatch.Duty, cleaner)
         if not duty:
@@ -1497,7 +1511,7 @@ def duty_change(
 
 @app.post("/api/tasks/{id}/acknowledge")
 def acknowledge(id: int, user: Annotated[db.Workspace, allow("cleaner")]):
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         task, _ = task_room(s, id, None)
         if not task.cleaner or (
             user.role == "cleaner" and user.cleaner != task.cleaner
@@ -1513,11 +1527,12 @@ def dispatch_tick(authorization: str = Header(default="")):
     if not secret or not secrets.compare_digest(authorization, "Bearer " + secret):
         raise HTTPException(403, "Scheduler authentication required.")
     run_dispatch()
+    sample.cleanup()
     return {"ok": True}
 
 
 def run_dispatch():
-    with Session(db.engine) as s, s.begin():
+    with Session(db.hotel()) as s, s.begin():
         dispatch.dispatch(s)
 
 
@@ -1529,10 +1544,10 @@ def operations(
     compact: bool = False,
 ):
     db.refresh_arrivals(now().date())
-    if os.getenv("VERCEL"):
+    if os.getenv("VERCEL") or db.sample_schema.get():
         # The scheduled sweep remains the fallback when the dashboard is closed.
         background.add_task(dispatch.tick_if_due)
-    with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
+    with Session(db.hotel().execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
         rooms = s.execute(
             select(Room.number, Room.status, Room.arrival, Room.version, Room.category)
@@ -1687,6 +1702,7 @@ def operations(
             ):
                 if previous in team:
                     team[previous]["timeouts"] = count
+        scheduled = {}
         by_floor = {}
         statuses = {"dirty": 0, "ready": 0, "occupied": 0}
         occupied = {}
@@ -1694,6 +1710,8 @@ def operations(
         directory = {}
         for number, status, arrival, version, category in rooms:
             if user.role != "cleaner":
+                if arrival and arrival >= today:
+                    scheduled[number] = arrival
                 directory.setdefault((category, status, arrival == today), []).append(
                     number
                 )
@@ -1739,6 +1757,7 @@ def operations(
             "timezone": str(db.zone),
             "date": today,
             "incoming": incoming,
+            "scheduled": scheduled,
             "readiness": [by_floor[f] for f in floors],
             "statuses": statuses,
             "occupied": occupied,
@@ -1773,7 +1792,7 @@ def inventory(
     arrivals: bool = False,
     page: int = 0,
 ):
-    with Session(db.engine) as s:
+    with Session(db.hotel()) as s:
         query = select(Room)
         if q:
             query = query.where(Room.number.cast(String).contains(q))

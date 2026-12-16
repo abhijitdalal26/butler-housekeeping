@@ -4,7 +4,15 @@
 
 Butler Housekeeping is a mobile-friendly dashboard for 500 fictional hotel rooms across 10 floors with 40 housekeepers. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
 
-**Public demo.** Anyone can select a staff role, including manager, and change shared data. Use fictional requests only.
+**Interview demo.** Each browser starts with its own four-hour sample shift. The staff tabs in that browser share it. Use fictional names and requests. **Restart sample shift** on the manager overview resets that browser’s hotel and invalidates its guest links. No background simulation creates requests or finishes work.
+
+[Watch the walkthrough](https://butlerboard.vercel.app/housekeeping-walkthrough.mp4)
+
+1. Open **Rooms** and select **Today**. Of 32 arrivals, 12 need cleaning. Open room 411 to prioritize its turnover.
+2. Check Jordan into ready room 104. Open the guest link, choose **Water bottle**, and send.
+3. Open room 104 as manager. Select the assigned housekeeper and choose Priya Roy (HK-025).
+4. Switch to housekeeping, open Priya’s queue and select **Accept**, **Start**, then **Finish**. Check the guest conversation.
+5. Check out room 104. The stay link expires and a new turnover appears. Mark it cleaned to make the room ready again.
 
 ## Technical overview
 
@@ -67,14 +75,14 @@ Run `.venv/Scripts/python -m pytest backend -q` with permission to create tempor
 
 To deploy, build the root Dockerfile on a Docker host such as Render. Supply DATABASE_URL for persistent PostgreSQL, the AI settings above and HOTEL_TIMEZONE. Use `GET /api/demo/cleaner` for a read-only health check. The image reads PORT and serves the frontend and API together. Check the public URL without signing in and keep it live for at least two weeks.
 
-For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create tables. The first staff board read initializes arrival priorities for the new hotel day. Keep the production domain, database and AI credentials active throughout the review period.
+For Vercel, deploy from the repository root with the same server-side environment variables. The static client is built from frontend/ and /api/* runs the FastAPI app via api/index.py. Configure DATABASE_URL for a separate PostgreSQL database with permission to create schemas and tables. The first staff board read initializes arrival priorities for the new hotel day. Keep the production domain, database and AI credentials active throughout the review period.
 
 ## Decisions and trade-offs
 
 - PostgreSQL row locks and a unique index protect turnover. Guest work cannot change room readiness. Stay identifiers prevent stale instructions crossing into another visit.
 - One snapshot every five seconds keeps the client small. At larger properties, paginate history and consider push updates.
-- The first board read each hotel day simulates incoming bookings for up to two dirty rooms and one ready room. It leaves existing assignments, tasks and stays untouched. Check-in consumes that arrival. The demo never auto-resets.
-- Managers and receptionists can open a Dirty or Ready room and switch **Arrival today** on or off. The badge follows the room through cleaning and clears at check-in. It affects arrival lists and new AI answers without changing the housekeeper assignment or starting a task.
+- [Sample shifts](backend/sample.py) use a bounded pool of 48 private PostgreSQL schemas. POST /api/sample creates a shift and can replace one with its private key. Staff clients send X-Sample. Guest links include a separate hotel reference for X-Guest-Hotel and still require X-Stay. AI usage budgets remain global. New shift creation and scheduled cleanup reclaim expired schemas. The original API without a sample header still addresses the default hotel.
+- Managers and receptionists can set or clear one expected arrival per ready or dirty room. The next seven hotel dates are selectable in Rooms. The date stays with the room through cleaning and clears at check-in.
 - Common supply lists can be split into separate tasks. English checks flag conflicting alternatives, room references and negative instructions treated as tasks for review. These conservative checks can route legitimate messages to staff, particularly in other languages.
 - Inference runs outside transactions. The model proposes exact quotes from the guest’s message. The server validates them before writing tasks or notes. Quote validation reduces fabrication but cannot guarantee complete interpretation. Staff can inspect the original. English “today” notes expire after the request date. Other notes last through checkout.
 - Booking events use IDs and occurrence time instead of rebuilding a full booking ledger. The sample assumes a single reservation stream per room. Future work includes booking identifiers, migrations, staff authentication and live PMS integration.
@@ -82,18 +90,18 @@ For Vercel, deploy from the repository root with the same server-side environmen
 
 ## How the dashboard is laid out
 
-The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. The room board opens immediately. Choose **Roles** in the header for Supervisor, Housekeeper, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
+The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. The overview opens immediately. Choose **Switch role** in the header for Supervisor, Housekeeper, Reception or a Guest preview. **Log Guest Request** lets staff record a message on a guest’s behalf.
 
 The board is organized around the decisions staff make during a shift.
 
-- **Find work.** Search by room number, room type or housekeeper. The review and manager decision banners appear when something needs attention.
-- **See priorities.** On desktop, Dirty, Occupied and Ready appear side by side. On a phone, managers select a status to show one group at a time. Search checks all three groups. Reception and Supervisor can jump to each group. Rooms marked **Arrival today** appear first within their group.
+- **Find work.** Use Activity to filter open jobs and Requests to review guest messages. Team shows availability, assignments and duty controls.
+- **See priorities.** Select an overview count to open matching work. Rooms has a searchable grid and list with floor, date and status filters.
 - **Act on a room.** A dirty room shows its housekeeper and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
-- **Stay in sync.** Visible boards and guest requests refresh every five seconds and when you return or reconnect. Last updated shows the most recent successful refresh. On mobile, managers, supervisors and receptionists can switch between Dirty, Occupied and Ready. Choose Ready to check in a guest. If a colleague changes a room while a form is open, check the latest version before trying again.
+- **Stay in sync.** Visible boards and guest requests refresh every five seconds and when you return or reconnect. Last updated shows the most recent successful refresh. The Rooms filters work on mobile too. Choose Ready to check in a guest. If a colleague changes a room while a form is open, check the latest version before trying again.
 
 ### Ask Butler
 
-On the manager board, open **Reports & chat → Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. When a reply includes pending turnover work, **Clean 103 next** prioritizes one job and **Prioritize all** applies to the listed jobs. Each click updates the housekeepers’ queues directly. The server checks room versions and preserves existing assignments. The room stays Dirty until cleaning is marked complete. Buttons disappear for work already started or prioritized. Other changes use the board controls.
+On the manager board, open **Ask AI**. Try “Which rooms need cleaning?” followed by “Which of those have arrivals today?” You can also ask about open assignments, workloads, completed jobs today or yesterday, and review or approval queues. When a reply includes pending turnover work, **Clean 411 next** prioritizes one job and **Prioritize all** applies to the listed jobs. Each click updates the housekeepers’ queues directly. The server checks room versions and preserves existing assignments. The room stays Dirty until cleaning is marked complete. Buttons disappear for work already started or prioritized. Other changes use the board controls.
 
 The four example reports use built-in rules. For other questions, the [chat window](frontend/src/ManagerChat.tsx) sends the question and up to two prior questions to the configured AI provider through `POST /api/manager/chat`. The [report code](backend/manager.py) validates the model’s choice of report and calculates the answer from hotel records. The model never receives a board dump or executes database queries. The conversation stays in the tab until cleared or refreshed. Only usage timestamps are persisted for chat limits. The public demo allows anyone to select the manager role, so use fictional questions only.
 
@@ -133,7 +141,7 @@ Select your profile to work on your assignments. Open **Team** inside your profi
 
 ### Guest request history
 
-On the manager board, expand **Guest request history** below the rooms. Filter by room, date received in hotel time, status and source. **Guest link** shows direct submissions, **Staff** shows messages entered on behalf of guests and **Demo** shows sample records. Clear filters to see all stays. Each entry shows the original message and whether that stay has ended. A room link identifies a stay, not an individual guest.
+On the manager board, select **Requests**. Filter by room, date received in hotel time, status and source. **Guest link** shows direct submissions, **Staff** shows messages entered on behalf of guests and **Demo** shows sample records. Clear filters to see all stays. Each entry shows the original message and whether that stay has ended. A room link identifies a stay, not an individual guest.
 
 **Unresolved** includes processing, awaiting guest, review, pending approval and unfinished tasks. A message can have multiple statuses. **Resolved** means no action is pending, which can include a recorded instruction or a declined request. Use completed job history to confirm deliveries.
 
@@ -159,13 +167,13 @@ Each entry shows the room, task, start time and duration when available, finish 
 1. **Reception checks in a guest.** Choose a Ready room, select **Check in**, enter a fictional first name and confirm. The name appears on the welcome panel and guest page. The QR code contains only the stay link. The demo does not collect phone numbers or email addresses. For an existing stay, select **Guest link** in Reception.
 2. **Reception shares access.** On supported phones, tap **Share QR + message** and choose WhatsApp. Check that the caption includes the private link. If the app drops it, use **Copy welcome message** and paste it into the chat. **WhatsApp · text + link** works without image sharing. Staff can also show the QR code or copy just the link. Choose the recipient, check the name and room, then send manually. The draft includes the private stay link. The guest opens their own room directly without choosing a room, creating an account or visiting the manager dashboard.
 3. **The guest asks for help.** Select **Extra towels** and **Clean my room**, then send. Each service becomes a separate task. Guests can also type **Skip cleaning today** to record a dated instruction.
-4. **Housekeeping delivers.** The system assigns a housekeeper automatically. Find the job in **Assigned** on the Housekeeping page and select the named housekeeper’s profile. Tap **Start task**, then **Done** after delivery. The room stays occupied.
+4. **Housekeeping delivers.** The system assigns a housekeeper automatically. Open the assigned housekeeper’s profile. Tap **Accept**, **Start**, then **Finish** after delivery. The room stays occupied.
 5. **The guest checks progress.** Requests appear immediately in a single chat. Clarifications and progress appear inline. When the last task finishes, a dated event places the completion message in the chat alongside a quote of the original request. Reopen the stay link to see it again. Staff names, escalation reasons and internal decision notes stay off this page.
 6. **Reception checks the guest out.** The link expires, unfinished guest work goes to review and the room moves to Dirty with one assigned cleaning task. After the housekeeper taps **Start cleaning** and then **Mark cleaned**, reception sees Ready. The next check-in creates a fresh link and an empty guest history.
 
 ### Trying the demo without a phone
 
-Choose **Roles → Guest** and select an occupied room. To try deterministic routing, choose **Log guest request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Avoid resetting the shared property.
+Choose **Switch role → Guest** and select an occupied room. To try deterministic routing, choose **Log guest request → Task + note**, select the room and submit. If all rooms are empty, open a Ready room and check in a fictional guest. If all rooms are dirty, complete one turnover first. Restart your shift from Overview to repeat the walkthrough.
 
 ### Why the board comes first
 
