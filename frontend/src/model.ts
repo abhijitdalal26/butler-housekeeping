@@ -220,6 +220,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
       path === "board" ||
       path.startsWith("board?") ||
       path === "operations" ||
+      path.startsWith("operations?") ||
       path.startsWith("inventory?") ||
       path.startsWith("history?") ||
       path.startsWith("manager/requests?") ||

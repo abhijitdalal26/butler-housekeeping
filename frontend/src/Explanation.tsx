@@ -1,96 +1,137 @@
-import { ArrowLeft, Printer } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowLeft,
+  Printer,
+  Pause,
+  Play,
+  Smartphone,
+  Server,
+  Route,
+  ConciergeBell,
+  Database,
+  Timer,
+  Sparkles,
+  GitBranch,
+  CheckCircle2,
+  type LucideIcon,
+} from "lucide-react";
 import "./explanation.css";
 
-type Tone = "ink" | "green" | "blue" | "gold";
-function Block({
+const steps: [LucideIcon, string, string][] = [
+  [Smartphone, "Guest", "Room 407 · Extra towels"],
+  [Server, "FastAPI", "Check room + request"],
+  [Route, "Dispatch", "Choose on-duty staff"],
+  [ConciergeBell, "Housekeeper", "Accept → Start → Finish"],
+];
+
+function Node({
   x,
   y,
-  w = 258,
+  icon: Icon,
   title,
-  lines = [],
-  tone = "ink",
+  sub,
+  step,
 }: {
   x: number;
   y: number;
-  w?: number;
+  icon: LucideIcon;
   title: string;
-  lines?: string[];
-  tone?: Tone;
+  sub: string;
+  step?: number;
 }) {
+  const main = step !== undefined;
   return (
-    <g transform={"translate(" + x + " " + y + ")"} className={tone}>
-      <rect width={w} height={44 + lines.length * 22} rx="7" />
-      <text x={w / 2} y="28" className="block-title">
+    <g
+      transform={"translate(" + x + " " + y + ")"}
+      className={main ? "journey-node" : "side-node"}
+    >
+      <rect x="-118" width="236" height={main ? 142 : 90} rx="15" />
+      {main && (
+        <>
+          <rect
+            className={"shine phase-" + step}
+            x="-118"
+            width="236"
+            height="142"
+            rx="15"
+          />
+          <text x="-91" y="29" className="step-no">
+            0{step + 1}
+          </text>
+        </>
+      )}
+      <Icon
+        x={main ? -20 : -98}
+        y={main ? 21 : 17}
+        size={main ? 40 : 23}
+        strokeWidth={1.8}
+      />
+      <text y={main ? 94 : 36} x={main ? 0 : 10} className="node-title">
         {title}
       </text>
-      {lines.map((line, i) => (
-        <text key={i} x={w / 2} y={51 + i * 22}>
-          {line}
-        </text>
-      ))}
+      <text y={main ? 121 : 66}>{sub}</text>
     </g>
   );
 }
-function Wire({
-  d,
-  both = false,
-  flow = false,
-}: {
-  d: string;
-  both?: boolean;
-  flow?: boolean;
-}) {
-  return (
-    <g className="wire">
-      <path
-        d={d}
-        markerEnd="url(#arrow)"
-        markerStart={both ? "url(#arrow)" : undefined}
-      />
-      {flow && <path d={d} className="pulse" />}
-    </g>
-  );
-}
-function Lane({ y, label }: { y: number; label: string }) {
-  return (
-    <g className="lane">
-      <line x1="24" x2="1216" y1={y} y2={y} />
-      <text x="24" y={y + 25}>
-        {label}
-      </text>
-    </g>
-  );
-}
-const cols = [24, 335, 646, 957];
+
 export default function Explanation() {
+  const [paused, setPaused] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   return (
-    <main className="architecture">
-      <div className="diagram-header">
+    <main className={"architecture" + (paused ? " paused" : "")}>
+      <div className="diagram-tools">
         <a href="/">
-          <ArrowLeft /> Dashboard
+          <ArrowLeft />
+          Dashboard
         </a>
-        <h1>Butler · System architecture</h1>
+        <button onClick={() => setPaused(!paused)}>
+          {paused ? <Play /> : <Pause />}
+          {paused ? "Play" : "Pause"}
+        </button>
         <button onClick={() => window.print()}>
-          <Printer /> Print
+          <Printer />
+          Print
         </button>
       </div>
-      <div
-        className="diagram-scroll"
-        tabIndex={0}
-        aria-label="System architecture diagram"
-      >
+      <h1>How a guest request works</h1>
+      <div className="diagram-scroll" tabIndex={0} aria-label="Request flow">
+        <div className="pocket-flow">
+          {steps.map(([Icon, title, sub], i) => (
+            <article key={title}>
+              <Icon />
+              <div>
+                <b>
+                  {i + 1}. {title}
+                </b>
+                <span>{sub}</span>
+                <small>
+                  {
+                    [
+                      "React · Room QR code",
+                      "PostgreSQL · AI only if unclear",
+                      "Workload + floor distance",
+                      "No reply in 5 min → reassign + flag",
+                    ][i]
+                  }
+                </small>
+              </div>
+            </article>
+          ))}
+          <div className="return">✓ Guest chat · Extra towels delivered</div>
+          <footer>Git push → GitHub → Vercel</footer>
+        </div>
         <svg
-          viewBox="0 0 1240 1480"
+          viewBox="0 0 1160 520"
           role="img"
-          aria-labelledby="system-title system-desc"
+          aria-labelledby="flow-title flow-description"
         >
-          <title id="system-title">
-            ButlerBoard deployment, runtime, database and assignment flow
-          </title>
-          <desc id="system-desc">
-            GitHub deploys the React app and FastAPI to Vercel. Guests and staff
-            send requests over HTTPS. Rules, optional AI and dispatch use Neon
-            PostgreSQL. Scheduled checks move unattended work to eligible staff.
+          <title id="flow-title">Room 407 requests extra towels</title>
+          <desc id="flow-description">
+            The guest sends a request to FastAPI. Standard requests bypass AI.
+            Dispatch assigns an on-duty housekeeper and checks for missed
+            responses. PostgreSQL stores updates. The completed task appears in
+            guest chat.
           </desc>
           <defs>
             <marker
@@ -102,282 +143,84 @@ export default function Explanation() {
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M0 0L10 5L0 10Z" fill="#496273" />
+              <path d="M0 0L10 5L0 10Z" fill="#417665" />
             </marker>
           </defs>
-          <Lane y={2} label="01   /   DEPLOYMENT" />
-          <Block x={24} y={44} title="Git" lines={["commit · git push"]} />
-          <Block
-            x={335}
-            y={44}
-            title="GitHub"
-            lines={["branch / pull request"]}
-          />
-          <Block
-            x={646}
-            y={44}
-            title="Vercel build"
-            lines={["PR preview · main → production"]}
-          />
-          <Block
-            x={957}
-            y={44}
-            title="butlerboard.vercel.app"
-            lines={["React assets + Python API"]}
-            tone="green"
-          />
-          <Wire d="M282 77H334" />
-          <Wire d="M593 77H645" />
-          <Wire d="M904 77H956" />
-          <Lane
-            y={136}
-            label="02   /   BROWSER     ·     REACT + TYPESCRIPT     ·     500 ROOMS / 10 FLOORS"
-          />
-          {[
-            "Guest · room QR",
-            "Reception",
-            "Manager + supervisor",
-            "Housekeeping",
-          ].map((name, i) => (
-            <g key={name}>
-              <Block
-                tone="blue"
-                x={cols[i]}
-                y={178}
-                title={name}
-                lines={[
-                  [
-                    "Quick requests · chat",
-                    "Check-in / out · requests",
-                    "Overview · activity · roster",
-                    "My shift · team board",
-                  ][i],
-                ]}
-              />
-              <Wire d={"M" + (cols[i] + 129) + " 246v47"} both flow />
-            </g>
+          <g className="links" markerEnd="url(#arrow)">
+            <path d="M254 152H310" />
+            <path d="M550 152H606" />
+            <path d="M846 152H902" />
+            <path d="M1024 224V280Q1024 294 1010 294H150Q136 294 136 280V224" />
+          </g>
+          <g className="data-links" markerEnd="url(#arrow)">
+            <path d="M377 224V250H204V355" />
+            <path d="M481 224V260H580V355" markerStart="url(#arrow)" />
+            <path d="M728 224V260H937V355" />
+          </g>
+          {steps.map(([Icon, title, sub], i) => (
+            <Node
+              key={title}
+              x={136 + 296 * i}
+              y={80}
+              icon={Icon}
+              title={title}
+              sub={sub}
+              step={i}
+            />
           ))}
-          <Block
-            x={24}
-            y={295}
-            w={1191}
-            title="HTTPS   /   JSON     ·     GET snapshots every 5 s while visible     ·     POST actions     ·     PATCH assignments"
-            lines={[
-              "Guest → X-Stay      /      Staff → X-Workspace      /      Demo role selection → workspace token",
-            ]}
-            tone="green"
+          <text x="136" y="57" className="overline">
+            REACT · QR CHAT
+          </text>
+          <text x="432" y="57" className="overline">
+            POST /api/guest
+          </text>
+          <text x="728" y="57" className="overline">
+            WORKLOAD + FLOOR
+          </text>
+          <text x="1024" y="57" className="overline">
+            STAFF APP
+          </text>
+          <circle
+            className="request-dot"
+            r="7"
+            fill="#008d68"
+            stroke="white"
+            strokeWidth="2"
           />
-          <Wire d="M620 363V401" both flow />
-          <Block
-            x={24}
-            y={403}
-            w={1191}
-            title="Vercel Functions   /   FastAPI      ·      api/index.py → backend/main.py      ·      validation + role checks"
-          />
-          {[
-            "/api/guest",
-            "/api/requests",
-            "/api/operations",
-            "/api/tasks/{id}",
-          ].map((name, i) => (
-            <g key={name}>
-              <Wire d={"M" + (cols[i] + 129) + " 449v38"} both />
-              <Block
-                x={cols[i]}
-                y={489}
-                title={name}
-                lines={[
-                  [
-                    "Preset → rules",
-                    "Log · clarify · review",
-                    "Rooms · staff · queue",
-                    "Accept → start → finish",
-                  ][i],
-                  [
-                    "Free text → interpret",
-                    "Approve / resolve",
-                    "/api/inventory · 20 / page",
-                    "/api/team/{id}/duty",
-                  ][i],
-                ]}
-              />
-            </g>
-          ))}
-          <Wire d="M153 579V617" both flow />
-          <Block
-            x={24}
-            y={619}
+          <g className="receipt">
+            <rect x="346" y="274" width="436" height="40" rx="20" />
+            <CheckCircle2 x="369" y="283" size="22" />
+            <text x="579" y="300">
+              Guest chat · Extra towels delivered
+            </text>
+          </g>
+          <Node
+            x={136}
+            y={358}
+            icon={Sparkles}
             title="Optional AI"
-            tone="gold"
-            lines={["Unclear text · manager chat", "Budget limit → review"]}
+            sub="Unclear messages only"
           />
-          <Wire d="M282 663H334" />
-          <Block
-            x={335}
-            y={619}
-            title="Request processing"
-            tone="green"
-            lines={["Deduplicate → create tasks", "Guest status updates"]}
+          <Node
+            x={580}
+            y={358}
+            icon={Database}
+            title="PostgreSQL"
+            sub="Rooms · requests · tasks"
           />
-          <Wire d="M464 579V617" both />
-          <Wire d="M153 577V597H407V617" />
-          <Block
-            x={646}
-            y={619}
-            title="Dispatch"
-            tone="green"
-            lines={["Duty · effort · distance", "Recheck on dashboard load"]}
+          <Node
+            x={1024}
+            y={358}
+            icon={Timer}
+            title="No reply in 5 min"
+            sub="Reassign + alert manager"
           />
-          <Wire d="M593 663H645" flow />
-          <Wire d="M775 579V617" both />
-          <Block
-            x={957}
-            y={619}
-            title="GitHub Actions"
-            lines={["Every 5 min · bearer token", "GET /api/dispatch/tick"]}
-            tone="gold"
-          />
-          <Wire d="M957 663H905" flow />
-          <Wire d="M1086 577V598H929V750" both />
-          <Wire d="M464 709V750" both flow />
-          <Wire d="M775 709V750" both flow />
-          <Block
-            x={24}
-            y={752}
-            w={1191}
-            title="SQLAlchemy   +   psycopg      ↔      Neon PostgreSQL     ·     transactions   /   room locks   /   assignment lock"
-            tone="green"
-          />
-          <Lane
-            y={823}
-            label="03   /   POSTGRESQL     ·     CORE TABLES     ·     ARROWS POINT TO REFERENCED RECORDS"
-          />
-          <Block
-            x={24}
-            y={866}
-            title="rooms"
-            lines={["PK number · status", "arrival · stay · version"]}
-            tone="blue"
-          />
-          <Block
-            x={335}
-            y={866}
-            title="requests"
-            lines={["PK id · room · stay", "message · status"]}
-            tone="blue"
-          />
-          <Block
-            x={646}
-            y={866}
-            title="tasks"
-            lines={["PK id · room · source", "cleaner · kind · closed"]}
-            tone="green"
-          />
-          <Block
-            x={957}
-            y={866}
-            title="cleaners"
-            lines={["PK id · name", "HK-001 … HK-040"]}
-            tone="blue"
-          />
-          <Wire d="M335 910H283" />
-          <Wire d="M646 910H594" />
-          <Wire d="M904 910H956" />
-          <Wire d="M775 866V852H153V865" />
-          <Block
-            x={24}
-            y={1000}
-            title="Guest communication"
-            lines={["guest_updates · notes", "clarifications · escalations"]}
-          />
-          <Block
-            x={335}
-            y={1000}
-            title="Task progress"
-            lines={["work_started", "job_completions"]}
-          />
-          <Block
-            x={646}
-            y={1000}
-            title="Assignment history"
-            lines={["service_tickets · due", "dispatch_history · reason"]}
-          />
-          <Block
-            x={957}
-            y={1000}
-            title="duty"
-            lines={["PK / FK cleaner", "status · floor"]}
-          />
-          <Wire d="M153 1000V976H464V955" />
-          <Wire d="M464 1000V986H697V955" />
-          <Wire d="M775 1000V955" />
-          <Wire d="M1086 1000V955" />
-          <Lane
-            y={1117}
-            label="04   /   TASK LIFECYCLE     ·     DEFAULT DEADLINES"
-          />
-          <Block
-            x={24}
-            y={1163}
-            title="New task"
-            lines={["Delivery · 15 min", "Cleaning · 90 min"]}
-          />
-          <Block
-            x={335}
-            y={1163}
-            title="On-duty candidates"
-            lines={["Open work + task minutes", "+ 2 min per floor away"]}
-          />
-          <Block
-            x={646}
-            y={1163}
-            title="Lowest estimate"
-            lines={["Tie → lowest employee ID", "Offer · 5 min to respond"]}
-            tone="blue"
-          />
-          <Block
-            x={957}
-            y={1163}
-            title="Accept → start"
-            lines={["One active job per person", "Finish → guest update"]}
-            tone="green"
-          />
-          <Wire d="M282 1207H334" flow />
-          <Wire d="M593 1207H645" flow />
-          <Wire d="M904 1207H956" flow />
-          <Block
-            x={24}
-            y={1330}
-            title="No eligible staff"
-            lines={["Unassigned → needs coverage", "Manager updates staffing"]}
-            tone="gold"
-          />
-          <Block
-            x={335}
-            y={1330}
-            title="Reassign queued work"
-            lines={["Skip missed offers", "Keep the original deadline"]}
-            tone="gold"
-          />
-          <Block
-            x={646}
-            y={1330}
-            title="Response overdue"
-            lines={["Next sweep → log handoff", "Supervisor follow-up"]}
-            tone="gold"
-          />
-          <Block
-            x={957}
-            y={1330}
-            title="Already started"
-            lines={["Overdue → flag for review", "Manual handoff only"]}
-            tone="gold"
-          />
-          <Wire d="M775 1251V1329" />
-          <Wire d="M1086 1251V1329" />
-          <Wire d="M646 1374H594" />
-          <Wire d="M464 1330V1252" />
-          <Wire d="M392 1251V1290H153V1329" />
+          <g className="deployment">
+            <GitBranch x="319" y="481" size="21" />
+            <text x="592" y="498">
+              Git push → GitHub → Vercel · React + FastAPI
+            </text>
+          </g>
         </svg>
       </div>
     </main>

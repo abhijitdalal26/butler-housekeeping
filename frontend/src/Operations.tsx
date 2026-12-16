@@ -1,3 +1,4 @@
+import { Panels } from "./forms";
 import { ShiftChart } from "./ShiftCharts";
 import { useEffect, useState } from "react";
 import {
@@ -26,6 +27,7 @@ import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
 
 type Job = {
+  workType: string;
   turnover: boolean;
   instructions: string[];
   respondBy: string | null;
@@ -49,6 +51,7 @@ type Person = {
   jobs: Job[];
 };
 type Summary = {
+  occupied: Record<string, number>;
   incoming: { id: string; room: number; message: string; at: string }[];
   completed: {
     id: number;
@@ -94,10 +97,11 @@ function availability(p: Person) {
   if (p.jobs.some((j) => j.started)) return "Working";
   return p.jobs.length ? "Queued" : "Available";
 }
+const workTypes = ["Turnovers", "Guest cleaning", "Supplies", "Other requests"];
 const workFilters = [
   "All work",
   "Guest requests",
-  "Turnovers",
+  ...workTypes,
   "Unassigned",
   "Queued",
   "In progress",
@@ -141,6 +145,8 @@ export function Operations({
   const [expanded, setExpanded] = useState<number>();
   const [assign, setAssign] = useState<number>();
   const [limit, setLimit] = useState(6);
+  const [logging, setLogging] = useState(false);
+  const [requestError, setRequestError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -460,7 +466,7 @@ export function Operations({
       (filter === "Overdue" && late(j)) ||
       (filter === "Need coverage" && needsHelp(j)) ||
       (filter === "Guest requests" && !j.turnover) ||
-      (filter === "Turnovers" && j.turnover);
+      filter === j.workType;
     return (
       match &&
       [j.room, j.label, name(j.owner), j.owner && employeeNumber(j.owner)]
@@ -524,7 +530,11 @@ export function Operations({
             {(role === "manager" || reception) && (
               <button
                 className="primary"
-                onClick={() => openDesk(undefined, { type: "guest" })}
+                disabled={!data}
+                onClick={() => {
+                  setRequestError("");
+                  setLogging(true);
+                }}
               >
                 <Plus />
                 Log guest request
@@ -532,6 +542,42 @@ export function Operations({
             )}
           </div>
         </div>
+        {logging && data && (
+          <Panels
+            panel={{ type: "guest" }}
+            occupied={Object.entries(data.occupied).map(
+              ([number, version]) => ({ number: Number(number), version }),
+            )}
+            open={() => setLogging(false)}
+            busy={busy}
+            error={requestError}
+            run={async (_, body, message) => {
+              if (busy) return false;
+              setBusy(true);
+              setRequestError("");
+              try {
+                const result = await api("requests?defer=true", body);
+                setLogging(false);
+                setConfirmation(
+                  message +
+                    (result.status === "processing" ? " · Processing" : ""),
+                );
+                void refresh();
+                return true;
+              } catch (err) {
+                setRequestError(
+                  err instanceof Error
+                    ? err.message
+                    : "Could not confirm the request. Retry to check.",
+                );
+                void refresh();
+                return false;
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        )}
         {tabs.length > 1 && (
           <nav aria-label="Operations">
             {tabs.map((t) => (
@@ -694,6 +740,22 @@ export function Operations({
                   <ShiftChart
                     title="Housekeeping"
                     ring
+                    preview={(label) =>
+                      people
+                        .filter((p) => availability(p) === label)
+                        .slice(0, 3)
+                        .map((p) => {
+                          const current = p.jobs.find((j) => j.started);
+                          return {
+                            name: p.name,
+                            detail: current
+                              ? "Room " + current.room + " · " + current.label
+                              : p.jobs.length
+                                ? p.jobs.length + " queued"
+                                : "Floor " + p.floor,
+                          };
+                        })
+                    }
                     rows={[
                       ["Available", countStaff("Available"), "#24805f"],
                       ["Working", countStaff("Working"), "#466aa4"],
@@ -719,6 +781,58 @@ export function Operations({
                   />
                 </div>
               </>
+            )}
+            {tab === "Activity" && (
+              <section
+                className="work-totals"
+                aria-label="All open tasks by type"
+              >
+                <div className="op-title">
+                  <h2>
+                    Open work <small>{jobs.length} hotel-wide</small>
+                  </h2>
+                  <button onClick={() => showQueue("All work")}>
+                    Show all <ChevronRight />
+                  </button>
+                </div>
+                <div className="work-types">
+                  {workTypes.map((type) => {
+                    const group = jobs.filter((j) => j.workType === type);
+                    const active = group.filter((j) => j.started).length;
+                    const waiting = group.filter((j) => !j.owner).length;
+                    const queued = group.length - active - waiting;
+                    return (
+                      <button
+                        key={type}
+                        aria-pressed={filter === type}
+                        onClick={() =>
+                          showQueue(type === filter ? "All work" : type)
+                        }
+                      >
+                        <span>
+                          {type}
+                          <strong>{group.length}</strong>
+                        </span>
+                        <i aria-hidden="true">
+                          {[active, queued, waiting].map((count, i) => (
+                            <b
+                              key={i}
+                              style={{
+                                width:
+                                  (100 * count) / (group.length || 1) + "%",
+                              }}
+                            />
+                          ))}
+                        </i>
+                        <small>
+                          {active} active · {queued} queued · {waiting}{" "}
+                          unassigned
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             )}
             {(tab === "Overview" || tab === "Activity") && (
               <>

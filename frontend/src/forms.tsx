@@ -40,9 +40,147 @@ type Props = {
   busy: boolean;
   error: string;
 };
-export function Panels(props: Props) {
+type RequestRoom = Pick<Room, "number" | "version"> & { category?: string };
+function RequestForm({
+  occupied,
+  run,
+  busy,
+}: {
+  occupied: RequestRoom[];
+  run: Run;
+  busy: boolean;
+}) {
+  const [guest, setGuest] = useState<RequestRoom>();
+  const [roomNumber, setRoomNumber] = useState("");
+  const valid = occupied.some(
+    (r) => r.number === guest?.number && r.version === guest.version,
+  );
+  const id = useRef("");
+  const [message, setMessage] = useState("");
+  return (
+    <>
+      <h2 id="dialog-title">Guest request</h2>
+      {!occupied.length ? (
+        <p>No occupied rooms. Check in a guest before logging a request.</p>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!valid || !guest) return;
+            id.current ||= submissionId();
+            run(
+              "requests",
+              {
+                room: guest.number,
+                version: guest.version,
+                message,
+                id: id.current,
+              },
+              "Request received for room " + guest.number,
+            );
+          }}
+        >
+          <label>
+            Room
+            <input
+              required
+              inputMode="numeric"
+              placeholder="Enter an occupied room number"
+              list="occupied-rooms"
+              value={roomNumber}
+              onChange={(e) => {
+                id.current = "";
+                setRoomNumber(e.target.value);
+                setGuest(
+                  occupied.find((r) => String(r.number) === e.target.value),
+                );
+              }}
+            />
+            <datalist id="occupied-rooms">
+              {occupied.map((r) => (
+                <option key={r.number} value={r.number}>
+                  {r.category}
+                </option>
+              ))}
+            </datalist>
+            {roomNumber && (
+              <small>
+                {valid
+                  ? (guest?.category ?? "Occupied")
+                  : guest
+                    ? "Room changed. Enter the number again."
+                    : "Choose an occupied room."}
+              </small>
+            )}
+          </label>
+          <label>
+            How can we help?
+            <textarea
+              required
+              maxLength={800}
+              rows={2}
+              placeholder="Could I have extra towels? Please skip cleaning today."
+              value={message}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                id.current = "";
+              }}
+            />
+          </label>
+          {!message && (
+            <div className="examples">
+              <span>Quick requests</span>
+              {[
+                [
+                  "Task + note",
+                  "Can I have extra towels, and please skip cleaning today.",
+                ],
+                ["Water bottle", "One bottle of water"],
+                ["Extra towels", "Extra towels"],
+                ["Two items", "Two pillows and a blanket, please."],
+                ["Clean room", "Clean my room"],
+                ["Manager review", "I want a refund and fresh towels."],
+              ].map(([label, sample]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    setMessage(sample);
+                    id.current = "";
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <p>Shared demo. Please use fictional requests only.</p>
+          <button className="primary" disabled={!valid || !message.trim()}>
+            {busy ? (
+              <>
+                <LoaderCircle className="spinner" />
+                <span role="status">Sending request…</span>
+              </>
+            ) : (
+              <>
+                <Send />
+                Send request
+              </>
+            )}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+type QuickProps = Omit<Props, "board" | "panel"> & {
+  panel: { type: "guest" };
+  occupied: RequestRoom[];
+};
+export function Panels(props: Props | QuickProps) {
   const { panel: p, open, busy, error } = props;
   const saving =
+    "board" in props &&
     "room" in p &&
     props.board.rooms.some((r) => r.number === p.room && r.saving);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -77,7 +215,11 @@ export function Panels(props: Props) {
           <X />
         </button>
         <fieldset disabled={busy || saving}>
-          <Body {...props} />
+          {"occupied" in props ? (
+            <RequestForm {...props} />
+          ) : (
+            <Body {...props} />
+          )}
         </fieldset>
         {(busy || saving) && p.type !== "guest" && <p role="status">Saving…</p>}
         {error && (
@@ -91,14 +233,8 @@ export function Panels(props: Props) {
 }
 function Body({ board: b, panel: p, run, open, busy }: Props) {
   const occupied = b.rooms.filter((r) => r.status === "occupied");
-  const [guest, setGuest] = useState<Room>();
-  const [roomNumber, setRoomNumber] = useState("");
-  const valid = occupied.some(
-    (r) => r.number === guest?.number && r.version === guest.version,
-  );
-  const id = useRef("");
   const [guestName, setGuestName] = useState("");
-  const [message, setMessage] = useState("");
+
   const [tasks, setTasks] = useState("");
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
@@ -128,125 +264,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
       </>
     );
   if (p.type === "guest")
-    return (
-      <>
-        {title("Guest request")}
-        {!occupied.length ? (
-          <p>
-            {b.rooms.some((r) => r.status === "ready")
-              ? "No occupied rooms. Open a Ready room and select Check in."
-              : "All rooms need cleaning. Mark a Dirty room cleaned, then check in a guest."}
-          </p>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!valid || !guest) return;
-              id.current ||= submissionId();
-              run(
-                "requests",
-                {
-                  room: guest.number,
-                  version: guest.version,
-                  message,
-                  id: id.current,
-                },
-                "Request received for room " + guest.number,
-              );
-            }}
-          >
-            <label>
-              Room
-              <input
-                required
-                inputMode="numeric"
-                placeholder="Enter an occupied room number"
-                list="occupied-rooms"
-                value={roomNumber}
-                onChange={(e) => {
-                  id.current = "";
-                  setRoomNumber(e.target.value);
-                  setGuest(
-                    occupied.find((r) => String(r.number) === e.target.value),
-                  );
-                }}
-              />
-              <datalist id="occupied-rooms">
-                {occupied.map((r) => (
-                  <option key={r.number} value={r.number}>
-                    {r.category}
-                  </option>
-                ))}
-              </datalist>
-              {roomNumber && (
-                <small>
-                  {valid
-                    ? guest?.category
-                    : guest
-                      ? "Room changed. Enter the number again."
-                      : "Choose an occupied room."}
-                </small>
-              )}
-            </label>
-            <label>
-              How can we help?
-              <textarea
-                required
-                maxLength={800}
-                rows={4}
-                placeholder="Could I have extra towels? Please skip cleaning today."
-                value={message}
-                onChange={(e) => {
-                  setMessage(e.target.value);
-                  id.current = "";
-                }}
-              />
-            </label>
-            {!message && (
-              <div className="examples">
-                <span>Try an example</span>
-                {[
-                  [
-                    "Task + note",
-                    "Can I have extra towels, and please skip cleaning today.",
-                  ],
-                  ["Water bottle", "One bottle of water"],
-                  ["Extra towels", "Extra towels"],
-                  ["Two items", "Two pillows and a blanket, please."],
-                  ["Unclear", "The usual, please."],
-                  ["Manager review", "I want a refund and fresh towels."],
-                ].map(([label, sample]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => {
-                      setMessage(sample);
-                      id.current = "";
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <p>Shared demo. Please use fictional requests only.</p>
-            <button className="primary" disabled={!valid || !message.trim()}>
-              {busy ? (
-                <>
-                  <LoaderCircle className="spinner" />
-                  <span role="status">Understanding your request…</span>
-                </>
-              ) : (
-                <>
-                  <Send />
-                  Send request
-                </>
-              )}
-            </button>
-          </form>
-        )}
-      </>
-    );
+    return <RequestForm occupied={occupied} run={run} busy={busy} />;
   if (p.type === "approvals") {
     if (!p.id)
       return (

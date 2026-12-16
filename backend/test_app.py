@@ -1339,3 +1339,21 @@ def test_activity_feed_access(client):
     for role in ("reception","cleaner?cleaner=1"):
         feed = client.get(url, headers=identity(client, role)).json()
         assert feed["incoming"] == feed["completed"] == []
+
+
+def test_staff_quick_log(client, monkeypatch):
+    occupied = client.get("/api/operations").json()["occupied"]
+    assert "101" in occupied and "103" not in occupied
+    assert not client.get("/api/operations", headers=identity(client,"supervisor")).json()["occupied"]
+    url = "/api/requests?defer=true"
+    calls = []
+    monkeypatch.setattr(main, "process_message", lambda *args, **kwargs: calls.append(kwargs))
+    body = {"id":str(uuid4()), "room":101, "version":occupied["101"], "message":"Extra towels"}
+    assert client.post(url, json=body).json()["status"] == "done"
+    assert client.post(url, json=body).json()["status"] == "done"
+    assert not calls
+    body["id"] = str(uuid4())
+    assert client.post(url, json=body).status_code == 409
+    body.update(version=room(client)["version"],message="Can you help me with something unusual?")
+    assert client.post(url, json=body).json()["status"] == "processing"
+    assert calls == [{"ask_guest":False}]

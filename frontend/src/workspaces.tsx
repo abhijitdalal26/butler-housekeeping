@@ -471,6 +471,8 @@ export function Guest() {
         : r;
     });
   const question = turns.find((r) => r.canReply && r.id === target);
+  const pendingReply = records.find(r=>r.canReply && !unsynced.some(o=>o.id===r.id));
+  const openRequest = pendingReply ?? records.find(r=>/Processing|Assigned|In progress|Finding a housekeeper|Under review|With manager|of .* completed/.test(r.status));
   const processing = records.some((r) => r.status === "Processing");
   useEffect(() => {
     if (room) history.replaceState({ stay }, "", "/guest/room-" + room.number);
@@ -579,8 +581,12 @@ export function Guest() {
       <aside className="guest-intro">
         <div className="greeting">
           <div>
-            <h1>How can we help?</h1>
-            <p>{question ? "Reply below to clarify your request." : "Choose one or more, then tap Send."}</p>
+            <h1>{question || pendingReply ? "Reply needed" : openRequest ? "Request status" : "How can we help?"}</h1>
+            {question ? <p>{question.question}</p> : openRequest ? <>
+              <p className="guest-latest">{openRequest.message}</p>
+              {pendingReply ? <button className="guest-followup" onClick={()=>{select(pendingReply.id);input.current?.focus()}}>Answer question <ChevronRight/></button> :
+                <p><strong>{openRequest.status}</strong> · Updates appear here.</p>}
+            </> : <p>Choose one or more, then tap Send.</p>}
           </div>
           <span className="art art3" aria-hidden="true" />
         </div>

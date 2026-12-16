@@ -1015,3 +1015,7 @@ a.whatsapp {
   align-items: center;
   gap: 5px;
 }
+
+.guest-intro .greeting>div {min-width:0}
+.guest-intro .guest-latest {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.guest-intro .guest-followup {margin-top:6px;color:#17473c;text-decoration:underline;min-height:34px}

@@ -62,6 +62,19 @@ def team_label(t):
     return ", ".join(categories) or "Guest service"
 
 
+def work_type(task):
+    if task.kind == "turnover":
+        return "Turnovers"
+    if dispatch.cleaning(task.kind, task.description):
+        return "Guest cleaning"
+    if any(
+        re.search(manager.TOPICS[key], task.description, re.IGNORECASE)
+        for key in ("Towels", "Water", "Bedding", "Pillows", "Toiletries")
+    ):
+        return "Supplies"
+    return "Other requests"
+
+
 def add_team_job(team, t, priority, started):
     owner = team.setdefault(t.cleaner, {"id": None, "name": "Unassigned", "jobs": []})
     owner["jobs"].append(
@@ -850,8 +863,8 @@ def guest_request(
 
 
 @app.post("/api/requests", dependencies=[allow("reception")])
-def staff_request(data: Submission):
-    return submit(data)
+def staff_request(data: Submission, background: BackgroundTasks, defer: bool = False):
+    return submit(data, background=background if defer else None)
 
 
 def reserve_submission(s, id):
@@ -921,7 +934,7 @@ def submit(
     # Confirm only after commit. Retries above never enqueue the same work twice.
     if background is not None:
         background.add_task(
-            process_message, id, data.room, data.message, ask_guest=True
+            process_message, id, data.room, data.message, ask_guest=stay is not None
         )
         return {"status": "processing"}
     return process_message(id, data.room, data.message, ask_guest=False)
@@ -1357,7 +1370,9 @@ def operations(
         dispatch.tick_if_due()
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
-        rooms = s.execute(select(Room.number, Room.status, Room.arrival)).all()
+        rooms = s.execute(
+            select(Room.number, Room.status, Room.arrival, Room.version)
+        ).all()
         people = s.execute(select(Cleaner, dispatch.Duty).join(dispatch.Duty)).all()
         team = {
             c.id: {
@@ -1405,6 +1420,7 @@ def operations(
                 "id": task.id,
                 "room": task.room,
                 "turnover": task.kind == "turnover",
+                "workType": work_type(task),
                 "label": task.description
                 if user.role != "reception"
                 else team_label(task),
@@ -1487,7 +1503,10 @@ def operations(
                     team[previous]["timeouts"] = count
         by_floor = {}
         statuses = {"dirty": 0, "ready": 0, "occupied": 0}
-        for number, status, arrival in rooms:
+        occupied = {}
+        for number, status, arrival, version in rooms:
+            if status == "occupied" and user.role in ("manager", "reception"):
+                occupied[number] = version
             floor = number // 100
             counts = by_floor.setdefault(
                 floor, {"floor": floor, "total": 0, "arriving": 0, "waiting": 0}
@@ -1527,6 +1546,7 @@ def operations(
             "incoming": incoming,
             "readiness": [by_floor[f] for f in floors],
             "statuses": statuses,
+            "occupied": occupied,
             "total": len(rooms),
             "floors": floors,
             "arrivals": sum(row["waiting"] for row in by_floor.values()),

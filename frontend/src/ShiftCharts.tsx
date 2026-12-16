@@ -8,17 +8,22 @@ type ChartProps = {
   rows: Slice[];
   select: (label: string) => void;
   ring?: boolean;
+  preview?: (label: string) => { name: string; detail: string }[];
 };
 
-export function ShiftChart({ title, rows, select, ring }: ChartProps) {
+export function ShiftChart({ title, rows, select, ring, preview }: ChartProps) {
   const [hover, setHover] = useState<number>();
   const total = rows.reduce((sum, row) => sum + row[1], 0);
   const selected = hover === undefined ? undefined : rows[hover];
+  const sample = selected && preview?.(selected[0]);
   const fraction = (n: number) => (total ? (100 * n) / total : 0);
   return (
     <section
       className={"shift-chart" + (ring ? " with-ring" : "")}
       aria-label={title}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setHover(undefined);
+      }}
     >
       <h2>
         {title}
@@ -48,11 +53,7 @@ export function ShiftChart({ title, rows, select, ring }: ChartProps) {
                     onMouseEnter={() => setHover(i)}
                     onMouseLeave={() => setHover(undefined)}
                     onClick={() => select(label)}
-                  >
-                    <title>
-                      {label} · {n}
-                    </title>
-                  </circle>
+                  />
                 ),
             )}
           </svg>
@@ -71,13 +72,18 @@ export function ShiftChart({ title, rows, select, ring }: ChartProps) {
             onBlur={() => setHover(undefined)}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(undefined)}
+            aria-describedby={
+              preview && hover === i ? "staff-preview" : undefined
+            }
             title={
-              n +
-              " " +
-              label.toLowerCase() +
-              " · " +
-              Math.round(fraction(n)) +
-              "%"
+              preview
+                ? undefined
+                : n +
+                  " " +
+                  label.toLowerCase() +
+                  " · " +
+                  Math.round(fraction(n)) +
+                  "%"
             }
             onClick={() => select(label)}
           >
@@ -93,6 +99,26 @@ export function ShiftChart({ title, rows, select, ring }: ChartProps) {
           </button>
         ))}
       </div>
+      {selected && sample && (
+        <aside className="staff-preview" id="staff-preview" role="tooltip">
+          <strong>
+            {selected[0]} · {selected[1]}
+          </strong>
+          {sample.map((p) => (
+            <div key={p.name}>
+              <b>{p.name}</b>
+              <span>{p.detail}</span>
+            </div>
+          ))}
+          <small>
+            {selected[1]
+              ? (selected[1] > sample.length
+                  ? "+" + (selected[1] - sample.length) + " more · "
+                  : "") + "Select to view the roster"
+              : "No staff in this group"}
+          </small>
+        </aside>
+      )}
     </section>
   );
 }

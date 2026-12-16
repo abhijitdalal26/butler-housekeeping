@@ -159,7 +159,8 @@ function App({
         void refresh();
         return true;
       }
-      await refresh();
+      if (url === "requests") void refresh();
+      else await refresh();
       if (url === "requests") {
         const submission = body as { room: number; id: string };
         if (desk) {

@@ -1,134 +1,372 @@
+html:has(.architecture),
 body:has(.architecture) {
   background: white;
 }
 main.architecture {
-  padding: 0 16px 12px;
-  max-width: 1350px;
+  max-width: 1300px;
+  padding: 0 22px;
   margin: auto;
-  color: #182f3d;
+  color: #173e34;
 }
-.diagram-header,
-.diagram-header a,
-.diagram-header button {
+.diagram-tools,
+.diagram-tools a,
+.diagram-tools button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  justify-content: space-between;
+  gap: 7px;
   color: inherit;
 }
-.diagram-header {
-  padding: 20px 2%;
-  font-size: 14px;
+.diagram-tools {
+  padding: 20px 0;
+  border-bottom: 1px solid #e0e8e4;
+  gap: 20px;
 }
-.diagram-header h1 {
-  margin: 0;
-  font: 600 clamp(18px, 2.1vw, 30px) var(--serif);
-  letter-spacing: -0.02em;
+.diagram-tools a {
+  margin-right: auto;
+}
+.diagram-tools button,
+.diagram-tools a {
+  min-height: 36px;
+  font-weight: 600;
+}
+.architecture h1 {
   text-align: center;
+  font: 500 clamp(28px, 4vw, 48px) var(--serif);
+  margin: clamp(20px, 4vh, 42px) 0 0;
 }
 .diagram-scroll {
-  overflow: auto;
+  min-height: 0;
 }
 .diagram-scroll > svg {
   display: block;
   width: 100%;
   height: auto;
-  min-width: 1040px;
+  min-width: 0;
+  max-height: 100%;
   stroke: none;
-  fill: #364e5e;
+  fill: #486057;
   text-anchor: middle;
   font:
-    15px "DM Sans Variable",
+    16px "DM Sans Variable",
     sans-serif;
 }
-.diagram-scroll rect {
-  stroke: #92a4b0;
-  stroke-width: 1.4;
-  fill: #fff;
-}
-.diagram-scroll .block-title {
-  font-size: 18px;
-  font-weight: 700;
-  fill: #192f3b;
-}
-.diagram-scroll .blue rect {
-  stroke: #7091c3;
-  fill: #f3f7fe;
-}
-.diagram-scroll .green rect {
-  stroke: #539682;
-  fill: #eff9f5;
-}
-.diagram-scroll .green .block-title {
-  fill: #135843;
-}
-.diagram-scroll .gold rect {
-  stroke: #c89b56;
-  fill: #fffaef;
-}
-.diagram-scroll .lane text {
-  font-size: 14px;
-  font-weight: 750;
-  letter-spacing: 1.4px;
-  fill: #416076;
-  text-anchor: start;
-}
-.lane line {
-  stroke: #c3d1d9;
-}
-.diagram-scroll .wire path {
-  stroke: #496273;
-  stroke-width: 1.8;
+.diagram-scroll .lucide {
+  color: #236b55;
   fill: none;
+  stroke: currentColor;
 }
-.diagram-scroll .wire .pulse {
-  stroke: none;
+.journey-node rect,
+.side-node rect {
+  fill: white;
+  stroke: #aac4b9;
+  stroke-width: 1.5;
 }
-@media (prefers-reduced-motion: no-preference) and (min-width: 1px) {
-  .diagram-scroll .wire .pulse {
-    stroke: #18a275;
-    stroke-dasharray: 8 64;
-    stroke-width: 3;
-    animation: pass-data 2.2s linear infinite;
+.journey-node .shine {
+  fill: #dcf3e9;
+  stroke: #238064;
+  stroke-width: 2.5;
+  opacity: 0;
+  animation: highlight 12s infinite;
+}
+.diagram-scroll .node-title {
+  font-size: 22px;
+  font-weight: 700;
+  fill: #133c30;
+}
+.side-node .node-title {
+  font-size: 18px;
+}
+.side-node rect {
+  fill: #f6f8fa;
+  stroke: #d6dfe2;
+}
+.diagram-scroll .step-no,
+.diagram-scroll .overline {
+  font-size: 13px;
+  letter-spacing: 1.4px;
+  font-weight: 750;
+  fill: #537368;
+}
+.links,
+.data-links {
+  fill: none;
+  stroke: #417665;
+  stroke-width: 2.3;
+}
+.data-links {
+  stroke: #899a99;
+  stroke-width: 1.7;
+  stroke-dasharray: 5 5;
+}
+.receipt rect {
+  fill: #e6f3ec;
+  stroke: #88b59f;
+}
+.receipt text {
+  font-weight: 650;
+  fill: #205c46;
+}
+.deployment {
+  font-weight: 600;
+  fill: #5b7068;
+}
+.journey-node .phase-1 {
+  animation-delay: 2.4s;
+}
+.journey-node .phase-2 {
+  animation-delay: 4.8s;
+}
+.journey-node .phase-3 {
+  animation-delay: 7.2s;
+}
+.request-dot {
+  opacity: 0;
+  animation: travel 12s infinite linear;
+}
+@keyframes highlight {
+  0%,
+  20%,
+  100% {
+    opacity: 0;
   }
-  @keyframes pass-data {
-    to {
-      stroke-dashoffset: -72;
-    }
+  3%,
+  17% {
+    opacity: 1;
   }
 }
-@media (max-width: 600px) {
-  .diagram-header {
-    font-size: 12px;
+@keyframes travel {
+  0%,
+  13% {
+    transform: translate(254px, 152px);
+    opacity: 0;
   }
-  .diagram-header svg {
-    display: none;
+  14% {
+    transform: translate(254px, 152px);
+    opacity: 1;
   }
-  .diagram-header h1 {
-    font-size: 17px;
+  19% {
+    transform: translate(308px, 152px);
+    opacity: 1;
+  }
+  20% {
+    transform: translate(308px, 152px);
+    opacity: 0;
+  }
+  33% {
+    transform: translate(550px, 152px);
+    opacity: 0;
+  }
+  34% {
+    transform: translate(550px, 152px);
+    opacity: 1;
+  }
+  39% {
+    transform: translate(604px, 152px);
+    opacity: 1;
+  }
+  40% {
+    transform: translate(604px, 152px);
+    opacity: 0;
+  }
+  53% {
+    transform: translate(846px, 152px);
+    opacity: 0;
+  }
+  54% {
+    transform: translate(846px, 152px);
+    opacity: 1;
+  }
+  59% {
+    transform: translate(900px, 152px);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(900px, 152px);
+    opacity: 0;
+  }
+  77% {
+    transform: translate(1024px, 224px);
+    opacity: 0;
+  }
+  78% {
+    transform: translate(1024px, 224px);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(1024px, 294px);
+  }
+  96% {
+    transform: translate(136px, 294px);
+    opacity: 1;
+  }
+  99% {
+    transform: translate(136px, 227px);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(136px, 227px);
+    opacity: 0;
+  }
+}
+.paused .request-dot,
+.paused .shine {
+  animation-play-state: paused;
+}
+@media (max-width: 700px) {
+  main.architecture {
+    padding: 0 10px;
+  }
+  .diagram-tools {
+    gap: 12px;
   }
 }
 @media print {
   @page {
-    size: A4 portrait;
+    size: A4 landscape;
     margin: 8mm;
   }
-  main.architecture {
-    padding: 0;
-  }
-  .diagram-header button,
-  .diagram-header a {
+  .diagram-tools,
+  .request-dot,
+  .shine {
     display: none;
-  }
-  .diagram-header {
-    justify-content: center;
-    padding: 5px;
   }
   .diagram-scroll {
     overflow: visible;
   }
   .diagram-scroll > svg {
     min-width: 0;
-    max-height: 255mm;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .architecture:not(.paused) .request-dot {
+    animation: travel 12s infinite linear !important;
+  }
+  .architecture:not(.paused) .shine {
+    animation: highlight 12s infinite !important;
+  }
+  .architecture:not(.paused) .phase-1 {
+    animation-delay: 2.4s !important;
+  }
+  .architecture:not(.paused) .phase-2 {
+    animation-delay: 4.8s !important;
+  }
+  .architecture:not(.paused) .phase-3 {
+    animation-delay: 7.2s !important;
+  }
+}
+
+@media screen {
+  main.architecture {
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .diagram-scroll > svg {
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+  }
+  .diagram-tools {
+    padding: clamp(3px, 1.6vh, 16px) 0;
+  }
+  .architecture h1 {
+    margin-top: clamp(5px, 2.2vh, 26px);
+    font-size: clamp(22px, min(4vw, 6vh), 48px);
+  }
+}
+.pocket-flow {
+  display: none;
+}
+@media screen and (max-aspect-ratio: 6/5) {
+  .diagram-scroll > svg {
+    display: none;
+  }
+  .pocket-flow {
+    height: 100%;
+    display: grid;
+    align-content: space-evenly;
+    max-width: 470px;
+    margin: auto;
+    font-size: clamp(12px, 2vh, 17px);
+  }
+  .pocket-flow article {
+    position: relative;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 1vh 14px;
+    border: 1px solid #b7d1c6;
+    border-radius: 12px;
+  }
+  .pocket-flow article > svg {
+    width: 24px;
+    height: 24px;
+    color: #226550;
+  }
+  .pocket-flow article:after {
+    content: "↓";
+    position: absolute;
+    bottom: -2.6vh;
+    left: 24px;
+    font-size: 2.2vh;
+  }
+  .pocket-flow span,
+  .pocket-flow small {
+    display: block;
+    line-height: 1.35;
+  }
+  .pocket-flow small {
+    font-size: 0.92em;
+    color: #465e54;
+  }
+  .pocket-flow .return {
+    background: #e5f3eb;
+    padding: 1.4vh;
+    text-align: center;
+    font-weight: 650;
+    border-radius: 9px;
+  }
+  .pocket-flow footer {
+    font-size: 0.9em;
+    text-align: center;
+  }
+  .pocket-flow article:before {
+    content: "";
+    border-radius: inherit;
+    position: absolute;
+    inset: 0;
+    background: #dcf3e9;
+    opacity: 0;
+    animation: highlight 12s infinite;
+  }
+  .pocket-flow article:nth-child(2):before {
+    animation-delay: 2.4s;
+  }
+  .pocket-flow article:nth-child(3):before {
+    animation-delay: 4.8s;
+  }
+  .pocket-flow article:nth-child(4):before {
+    animation-delay: 7.2s;
+  }
+  .pocket-flow article:before {
+    opacity: 0;
+    z-index: -1;
+  }
+  .pocket-flow article {
+    isolation: isolate;
+  }
+  .paused .pocket-flow article:before {
+    animation-play-state: paused;
+  }
+}
+@media screen and (max-height: 450px) {
+  .diagram-tools {
+    padding: 0;
+  }
+  .architecture h1 {
+    margin: 2px 0;
+    font-size: 20px;
   }
 }
