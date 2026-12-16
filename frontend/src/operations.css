@@ -569,3 +569,16 @@
     padding: 14px;
   }
 }
+.ops .op-instruction {
+  color: #86551d;
+  font-weight: 600;
+}
+.ops .handoff-room {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--ink);
+  gap: 3px;
+}
+.handoff-room svg {
+  width: 14px;
+}

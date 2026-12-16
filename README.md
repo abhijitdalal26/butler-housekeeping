@@ -1,6 +1,6 @@
 # Butler Housekeeping
 
-[Open the live dashboard](https://butlerboard.vercel.app/) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
+[Open the live dashboard](https://butlerboard.vercel.app/) · [Explore the architecture](https://butlerboard.vercel.app/explanation) · [Walk through a hotel stay](#a-stay-from-check-in-to-checkout)
 
 Butler Housekeeping is a mobile-friendly dashboard for 500 fictional hotel rooms across 10 floors with 40 housekeepers. Staff coordinate cleaning and guest service on one shared board. Guests can request service and follow its progress from their phones.
 

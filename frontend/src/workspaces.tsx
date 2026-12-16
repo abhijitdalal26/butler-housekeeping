@@ -110,6 +110,8 @@ export function Picker({ children }: { children: React.ReactNode }) {
     selected ? null : "demo/cleaner",
   );
   const people = data?.cleaners;
+  const [search, setSearch] = useState("");
+  const matches = people?.filter(person=>person.name.toLowerCase().includes(search.trim().toLowerCase()));
   useEffect(() => {
     if (people && selectCleaner(people)) setSelected(true);
   }, [people]);
@@ -142,8 +144,13 @@ export function Picker({ children }: { children: React.ReactNode }) {
             Couldn’t refresh the team. Retry
           </button>
         )}
+        <div className="profile-search">
+          <input type="search" aria-label="Find your profile" placeholder="Find your profile by name" value={search} onChange={e=>setSearch(e.target.value)}/>
+          <a href="#team-overview">Team overview</a>
+        </div>
+        {matches?.length===0 && <p>No matching profiles. <button onClick={()=>setSearch("")}>Clear search</button></p>}
         <div className="profiles">
-          {people ? people.map((c) => (
+          {people ? matches?.map((c) => (
             <a key={c.id} className="profile" target="_blank" rel="noopener" href={cleanerPath(c, people)}>
               <i className={"avatar a" + c.id}>{initials(c.name)}</i>
               <span>
@@ -155,7 +162,7 @@ export function Picker({ children }: { children: React.ReactNode }) {
           )) : "Loading team…"}
         </div>
         {data && (
-          <section className="team-overview">
+          <section id="team-overview" className="team-overview">
             <div className="team-heading">
               <h2>Team overview</h2>
               <LastUpdated at={updated} />

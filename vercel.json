@@ -17,7 +17,7 @@
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/housekeeping/:profile", "destination": "/index.html" },
     { "source": "/guest/room-:number", "destination": "/index.html" },
-    { "source": "/(housekeeping|guest|supervisor|reception|manager)", "destination": "/index.html" }
+    { "source": "/(housekeeping|guest|supervisor|reception|manager|explanation)", "destination": "/index.html" }
   ],
   "headers": [
     {

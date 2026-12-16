@@ -1283,3 +1283,18 @@ def test_guest_shortcuts_keep_room_occupied(client, monkeypatch):
         "Clean my room and skip cleaning today",
     ):
         assert ai.standard_request(msg) is None
+
+
+def test_room_detail_scope_and_workload(client):
+    board = client.get("/api/board").json()
+    detail = client.get("/api/board?number=104").json()
+    assert detail["rooms"] == [r for r in board["rooms"] if r["number"] == 104]
+    assert all(r["room"] == 104 for r in detail["reviews"] + detail["approvals"])
+    for c in detail["cleaners"]:
+        assert c["openJobs"] == sum(
+            t["cleaner"] == c["id"] for r in board["rooms"] for t in r["tasks"]
+        )
+    assert client.get("/api/board?number=9999").json()["rooms"] == []
+    task = room(client, 103)["tasks"][0]
+    assert client.post(f"/api/tasks/{task['id']}/start").is_success
+    assert client.get("/api/inventory?q=103").json()["rooms"][0]["cleaning"]

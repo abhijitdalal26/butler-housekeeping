@@ -100,6 +100,10 @@ def choose(s, task, exclude=()):
     return min(estimates, key=lambda i: (estimates[i], i), default=None)
 
 
+def response_window():
+    return timedelta(minutes=int(os.getenv("ACK_MINUTES", "5")))
+
+
 def dispatch(s):
     # Lock rooms first, as the existing staff and booking routes do.
     rooms = list(
@@ -138,7 +142,7 @@ def dispatch(s):
             workload[task.cleaner] += minutes(task.kind, task.description)
 
     now = db.now()
-    response_window = timedelta(minutes=int(os.getenv("ACK_MINUTES", "5")))
+    window = response_window()
     for task, clock, started in active:
         if started or task.room not in locked:
             continue
@@ -153,7 +157,7 @@ def dispatch(s):
         replacement = min(candidates, key=lambda i: (candidates[i], i), default=None)
         reason = "Shift coverage"
         if owner in roster:
-            response_due = clock.offered + response_window
+            response_due = clock.offered + window
             if now >= response_due and (not clock.acknowledged or now >= clock.due):
                 reason = "Response overdue"
             else:

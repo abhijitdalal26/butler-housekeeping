@@ -1,6 +1,6 @@
 import { LastUpdated, useSnapshot } from "./sync";
 import { BadgeGuide, TaskBadges } from "./TaskBadges";
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ConciergeBell,
@@ -100,7 +100,9 @@ function App({
     updated,
     failure: stale,
     refresh,
-  } = useSnapshot<Board>("board");
+  } = useSnapshot<Board>(
+    initial !== undefined ? "board?number=" + initial : "board",
+  );
   const [pending, setPending] = useState<RoomEdit[]>([]);
   // Polls can still update unrelated rooms while a write is in flight.
   const board = pending.reduce<Board | undefined>(
@@ -793,8 +795,13 @@ function Card({ r, board, open, run, busy }: Props) {
     </article>
   );
 }
+const Explanation = lazy(() => import("./Explanation"));
 createRoot(document.getElementById("root")!).render(
-  role === "guest" ? (
+  role === "explanation" ? (
+    <Suspense fallback={<main className="wrap">Loading architecture…</main>}>
+      <Explanation />
+    </Suspense>
+  ) : role === "guest" ? (
     <Guest />
   ) : role === "cleaner" ? (
     <Picker>

@@ -989,3 +989,24 @@ a.whatsapp {
   background: var(--ink);
   color: white;
 }
+
+.profile-search {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.profile-search input {
+  flex: 1;
+  min-width: 190px;
+}
+.profile-search a, .ops footer a {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ops footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

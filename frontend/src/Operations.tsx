@@ -16,6 +16,8 @@ import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
 
 type Job = {
+  instructions: string[];
+  respondBy: string | null;
   priority: boolean;
   version: number;
   id: number;
@@ -55,6 +57,7 @@ type Inventory = {
   total: number;
   rooms: {
     number: number;
+    cleaning: boolean;
     category: string;
     status: string;
     arrival: boolean;
@@ -158,6 +161,11 @@ export function Operations({
   }
   const people = data?.team ?? [];
   const jobs = data?.jobs ?? [];
+  const matchedStaff = people.filter(
+    (p) =>
+      (!rosterFilter || p.status === rosterFilter) &&
+      p.name.toLowerCase().includes(staffSearch.trim().toLowerCase()),
+  );
   const onDuty = people.filter((p) => p.status === "On duty");
   const needsHelp = (j: Job) =>
     !j.owner || (!!j.started && !onDuty.some((p) => p.id === j.owner));
@@ -186,6 +194,17 @@ export function Operations({
     );
   }
   function jobRow(j: Job) {
+    const remaining = j.respondBy
+      ? Math.ceil((Date.parse(j.respondBy) - now) / 60000)
+      : null;
+    const response =
+      remaining === null
+        ? "Awaiting acceptance"
+        : remaining <= 0
+          ? "Response overdue"
+          : personal
+            ? "Accept within " + remaining + " min"
+            : "Awaiting acceptance · " + remaining + " min left";
     const pct = Math.min(
       100,
       Math.max(
@@ -226,8 +245,14 @@ export function Operations({
                   : "In progress"
                 : j.ack
                   ? "Accepted"
-                  : "Awaiting acceptance"}
+                  : response}
           </small>
+          {personal &&
+            j.instructions.map((note, i) => (
+              <small className="op-instruction" key={i}>
+                Guest note · {note}
+              </small>
+            ))}
         </div>
         <div className={"op-time " + (late(j) ? "late" : "")}>
           <span>
@@ -238,7 +263,9 @@ export function Operations({
             ).padStart(2, "0")}
             s open ·{" "}
             {late(j)
-              ? elapsed(j.due, now) + "m overdue"
+              ? elapsed(j.due, now)
+                ? elapsed(j.due, now) + "m overdue"
+                : "Just overdue"
               : "due " +
                 new Date(j.due).toLocaleTimeString([], {
                   hour: "2-digit",
@@ -571,7 +598,14 @@ export function Operations({
                     {filtered.length ? (
                       filtered.slice(0, limit).map(jobRow)
                     ) : (
-                      <p>No tasks in this view.</p>
+                      <p>
+                        No tasks in this view.{" "}
+                        {filter !== "All work" && (
+                          <button onClick={() => setFilter("All work")}>
+                            Show all work
+                          </button>
+                        )}
+                      </p>
                     )}
                     {filtered.length > limit && (
                       <button
@@ -616,8 +650,16 @@ export function Operations({
                   {data.changes.length ? (
                     data.changes.map((c, i) => (
                       <p key={i}>
-                        Room {c.room} · {c.reason} · {name(c.previous)} →{" "}
-                        {name(c.owner)} · {elapsed(c.at, now)} min ago
+                        <button
+                          className="handoff-room"
+                          onClick={() =>
+                            openDesk(c.room, { type: "detail", room: c.room })
+                          }
+                        >
+                          Room {c.room} <ArrowUpRight />
+                        </button>{" "}
+                        · {c.reason} · {name(c.previous)} → {name(c.owner)} ·{" "}
+                        {elapsed(c.at, now)} min ago
                       </p>
                     ))
                   ) : (
@@ -647,35 +689,48 @@ export function Operations({
                     ))}
                   </select>
                 </div>
-                {people
-                  .filter(
-                    (p) =>
-                      (!rosterFilter || p.status === rosterFilter) &&
-                      p.name.toLowerCase().includes(staffSearch.toLowerCase()),
-                  )
-                  .map((p) => (
-                    <div key={p.id} className="op-person">
-                      <div className="op-title">
-                        <button
-                          onClick={() =>
-                            setExpanded(expanded === p.id ? undefined : p.id)
-                          }
-                        >
-                          {p.name}
-                          <ChevronRight />
-                        </button>
-                        {duty(p)}
-                      </div>
-                      <small>
-                        Floor {p.floor} ·{" "}
-                        {p.jobs.find((j) => j.started)
-                          ? "Working in " + p.jobs.find((j) => j.started)?.room
-                          : "No active task"}{" "}
-                        · {p.jobs.filter((j) => !j.started).length} queued
-                      </small>
-                      {expanded === p.id && p.jobs.map(jobRow)}
+                {!matchedStaff.length && (
+                  <p>
+                    No matching staff.{" "}
+                    <button
+                      onClick={() => {
+                        setRosterFilter("");
+                        setStaffSearch("");
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  </p>
+                )}
+                {matchedStaff.map((p) => (
+                  <div key={p.id} className="op-person">
+                    <div className="op-title">
+                      <button
+                        aria-expanded={expanded === p.id}
+                        onClick={() =>
+                          setExpanded(expanded === p.id ? undefined : p.id)
+                        }
+                      >
+                        {p.name}
+                        <ChevronRight />
+                      </button>
+                      {duty(p)}
                     </div>
-                  ))}
+                    <small>
+                      Floor {p.floor} ·{" "}
+                      {p.jobs.find((j) => j.started)
+                        ? "Working in " + p.jobs.find((j) => j.started)?.room
+                        : "No active task"}{" "}
+                      · {p.jobs.filter((j) => !j.started).length} queued
+                    </small>
+                    {expanded === p.id &&
+                      (p.jobs.length ? (
+                        p.jobs.map(jobRow)
+                      ) : (
+                        <p>No open assignments.</p>
+                      ))}
+                  </div>
+                ))}
               </section>
             )}
             {personal && people[0] && (
@@ -693,7 +748,15 @@ export function Operations({
                         .filter((j) => (i ? !j.started : !!j.started))
                         .map(jobRow)
                     ) : (
-                      <p>No tasks here.</p>
+                      <p>
+                        {i
+                          ? "No more tasks queued."
+                          : people[0].status !== "On duty"
+                            ? "Set your status to On duty to receive work."
+                            : jobs.length
+                              ? "Choose Start on the next task below."
+                              : "Waiting for assignments."}
+                      </p>
                     )}
                   </section>
                 ))}
@@ -771,7 +834,7 @@ export function Operations({
                   >
                     <strong>Room {r.number}</strong>
                     <span>{r.category}</span>
-                    <b>{r.status}</b>
+                    <b>{r.cleaning ? "Cleaning in progress" : r.status}</b>
                     {r.arrival && <small>Arrival today</small>}
                     <span className="op-view">View room</span>
                     <ChevronRight />
@@ -792,6 +855,13 @@ export function Operations({
               </section>
             )}
           </>
+        )}
+        {role === "manager" && (
+          <footer>
+            <a href="/explanation" target="_blank" rel="noopener">
+              How Butler works <ArrowUpRight />
+            </a>
+          </footer>
         )}
       </main>
     </div>

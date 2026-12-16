@@ -630,11 +630,10 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
               {c.name}
               <div className="space" />
               <small>
-                {
+                {c.openJobs ??
                   b.rooms
                     .flatMap((room) => room.tasks)
-                    .filter((t) => t.cleaner === c.id).length
-                }{" "}
+                    .filter((t) => t.cleaner === c.id).length}{" "}
                 open
               </small>
               {r.tasks.find((v) => v.id === p.task)?.cleaner === c.id ? (

@@ -1,0 +1,457 @@
+.architecture {
+  color: #183f34;
+  min-height: 100vh;
+  background: #f8f8f3;
+}
+.architecture .wrap {
+  max-width: 1160px;
+}
+.architecture a,
+.arch-pager,
+.architecture nav,
+.arch-options,
+.arch-callout,
+.arch-relations {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.architecture a {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+.architecture .logo {
+  font-family: var(--serif);
+}
+.architecture nav {
+  padding: 18px 0;
+  border-bottom: 1px solid #d6ded6;
+  flex-wrap: wrap;
+}
+.architecture nav a,
+.arch-options button,
+.arch-pager .primary {
+  padding: 10px 16px;
+  border-radius: 9px;
+}
+.architecture nav a:hover,
+.arch-options button:hover {
+  background: #e9efe8;
+}
+.architecture nav [aria-current],
+.architecture nav [aria-current]:hover,
+.arch-options button[aria-pressed="true"],
+.arch-pager .primary {
+  background: #183f34;
+  color: white;
+}
+.architecture h1,
+.architecture h2,
+.architecture h3,
+.architecture p {
+  margin: 0;
+}
+.architecture h1,
+.architecture h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+.architecture h1 {
+  font-size: clamp(36px, 4.2vw, 58px);
+  line-height: 1.03;
+  padding-top: 30px;
+}
+.architecture h2 {
+  font-size: 30px;
+  margin: 23px 0 10px;
+}
+.architecture h3 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+}
+.architecture p {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #425952;
+  margin-top: 7px;
+}
+.architecture .arch-intro {
+  max-width: 920px;
+  font-size: 17px;
+  margin: 7px 0 21px;
+}
+.arch-diagram,
+.arch-example,
+.arch-schema {
+  padding: 24px;
+  background-color: #edf1e9;
+  background-image: radial-gradient(#bfccc2 0.65px, transparent 0.8px);
+  background-size: 14px 14px;
+  border-radius: 18px;
+  border: 1px solid #ccd8cf;
+}
+.arch-chain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 105px minmax(0, 1fr) 105px minmax(
+      0,
+      1fr
+    );
+  align-items: stretch;
+}
+.arch-node,
+.arch-schema .arch-chain > div:nth-child(odd),
+.arch-candidates > div {
+  background: #fff;
+  border-radius: 13px;
+  padding: 20px;
+  border: 1px solid #d6dfd8;
+  box-shadow: 0 3px 8px #153b2b06;
+}
+.arch-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.arch-node > svg {
+  height: 26px;
+  width: 26px;
+  margin-bottom: 14px;
+}
+.arch-node small {
+  font-weight: 700;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 11px;
+  color: #517264;
+}
+.arch-node p {
+  flex: 1;
+}
+.architecture code {
+  display: block;
+  font:
+    13px/1.45 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  margin-top: 13px;
+}
+.arch-chain .arch-node:nth-child(3) {
+  background: #153f34;
+  color: white;
+  border-color: #153f34;
+}
+.arch-chain .arch-node:nth-child(3) p,
+.arch-chain .arch-node:nth-child(3) small {
+  color: #daeee4;
+}
+.arch-connector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+}
+.arch-connector svg {
+  width: 36px;
+  height: 30px;
+}
+.arch-branches,
+.arch-grid,
+.arch-candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.arch-branches {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 16px;
+}
+.arch-branches > div {
+  background: #fffaf1;
+  border: 1px dashed #bc9a63;
+  padding: 16px;
+  display: flex;
+  gap: 13px;
+  border-radius: 12px;
+}
+.arch-branches svg {
+  color: #94662d;
+  width: 23px;
+  height: 23px;
+}
+.arch-branches p {
+  font-size: 14px;
+  margin: 4px 0 0;
+}
+.architecture .arch-callout {
+  padding: 13px 0 0;
+  gap: 12px;
+}
+.arch-pager {
+  border-top: 1px solid #d6ded6;
+  margin: 22px 0 0;
+  padding: 15px 0 36px;
+  gap: 20px;
+}
+.arch-options {
+  flex-wrap: wrap;
+}
+.arch-options button {
+  border: 1px solid #cbd6cd;
+  background: white;
+}
+.arch-steps {
+  padding: 0;
+  margin: 20px 0;
+  list-style: none;
+  counter-reset: step;
+}
+.arch-steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 40px 150px 1fr;
+  align-items: start;
+  padding: 15px 0;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.arch-steps li:before {
+  content: counter(step);
+  border-radius: 50%;
+  background: #e0ebe2;
+  text-align: center;
+  line-height: 32px;
+  width: 32px;
+  font-weight: 700;
+}
+.arch-steps li strong {
+  line-height: 32px;
+}
+.arch-steps li p {
+  margin-top: 3px;
+}
+.arch-example h2 {
+  margin: 0 0 15px;
+}
+.arch-candidates > div:nth-child(2) {
+  background: #174738;
+  color: white;
+}
+.arch-candidates > div:nth-child(2) p {
+  color: #e4f3e9;
+}
+.arch-candidates b {
+  display: block;
+  font: 500 26px var(--serif);
+  margin-top: 15px;
+}
+.arch-relations {
+  justify-content: space-around;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  font-weight: 600;
+}
+.arch-schema .arch-chain b {
+  font-size: 19px;
+}
+.arch-tables details {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.arch-tables summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.arch-tables code {
+  display: inline;
+  margin-left: 20px;
+  color: #51655a;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arch-page,
+  .arch-steps {
+    animation: arch-in 0.22s ease-out;
+  }
+  @keyframes arch-in {
+    from {
+      opacity: 0.3;
+      transform: translateY(6px);
+    }
+  }
+}
+@media (max-width: 940px) {
+  .arch-chain {
+    grid-template-columns: 1fr 78px 1fr 78px 1fr;
+  }
+  .arch-connector {
+    font-size: 10px;
+  }
+  .arch-node {
+    padding: 14px;
+  }
+  .architecture nav a {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .architecture .property {
+    display: none;
+  }
+  .architecture nav,
+  .arch-options {
+    gap: 5px;
+  }
+  .architecture nav a,
+  .arch-options button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .architecture nav a svg {
+    display: none;
+  }
+  .arch-chain,
+  .arch-grid,
+  .arch-candidates,
+  .arch-branches {
+    grid-template-columns: 1fr;
+  }
+  .arch-diagram,
+  .arch-example,
+  .arch-schema {
+    padding: 12px;
+  }
+  .arch-connector {
+    flex-direction: row;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 12px;
+  }
+  .arch-connector svg {
+    transform: rotate(90deg);
+    width: 24px;
+    height: 24px;
+  }
+  .arch-steps li {
+    grid-template-columns: 35px 1fr;
+    gap: 6px;
+  }
+  .arch-steps li div {
+    grid-column: 2;
+  }
+  .arch-tables code {
+    display: block;
+    margin: 6px 0;
+  }
+  .arch-pager {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .arch-pager .primary {
+    padding: 9px;
+  }
+  .arch-pager small {
+    white-space: nowrap;
+  }
+  .arch-relations {
+    justify-content: flex-start;
+  }
+}
+.arch-page {
+  padding: 0;
+}
+@media (min-width: 941px) and (max-height: 900px) {
+  .architecture .bar {
+    height: 56px;
+  }
+  .architecture nav {
+    padding: 10px 0;
+  }
+  .architecture h1 {
+    font-size: 42px;
+    padding-top: 19px;
+  }
+  .architecture .arch-intro {
+    font-size: 16px;
+    line-height: 1.4;
+    margin: 6px 0 14px;
+    max-width: 1080px;
+  }
+  .arch-node {
+    padding: 15px;
+  }
+  .arch-node > svg {
+    margin-bottom: 8px;
+    width: 22px;
+    height: 22px;
+  }
+  .arch-diagram,
+  .arch-example,
+  .arch-schema {
+    padding: 15px;
+  }
+  .arch-branches {
+    margin-top: 12px;
+  }
+  .arch-branches > div {
+    padding: 12px;
+  }
+  .arch-pager {
+    margin: 14px 0 0;
+    padding: 10px 0;
+  }
+  .arch-steps li {
+    padding: 10px 0;
+  }
+  .arch-steps {
+    margin: 12px 0;
+  }
+  .arch-tables details {
+    padding: 7px 0;
+  }
+  .architecture h2 {
+    margin: 14px 0 8px;
+  }
+  .arch-example h2 {
+    margin-top: 0;
+  }
+  .arch-candidates > div {
+    padding: 12px;
+  }
+  .architecture p {
+    line-height: 1.4;
+  }
+}
+
+@media (min-width: 941px) and (max-height: 810px) {
+  .architecture .bar {
+    height: 48px;
+  }
+  .architecture nav {
+    padding: 6px 0;
+  }
+  .architecture h1 {
+    padding-top: 12px;
+    font-size: 38px;
+  }
+  .architecture h2 {
+    font-size: 26px;
+  }
+  .architecture .arch-callout {
+    padding-top: 5px;
+  }
+  .arch-pager {
+    margin: 9px 0 0;
+    padding: 7px 0;
+  }
+  .arch-node {
+    padding: 13px;
+  }
+}

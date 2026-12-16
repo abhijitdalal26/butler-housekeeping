@@ -66,7 +66,7 @@ export type Board = {
   date: string;
   rooms: Room[];
   reviews: Review[];
-  cleaners: { id: number; name: string; onDuty?: boolean }[];
+  cleaners: { id: number; name: string; openJobs?: number; onDuty?: boolean }[];
 };
 export type Panel =
   | { type: "approvals"; id?: string }
@@ -159,7 +159,7 @@ export const stay: string =
     : "";
 if (role === "guest") {
   history.replaceState(stay ? { stay } : null, "", location.pathname);
-} else if (role !== "cleaner") {
+} else if (role !== "cleaner" && role !== "explanation") {
   history.replaceState(null, "", role === "manager" ? "/" : "/" + role);
 }
 
@@ -218,6 +218,7 @@ export async function api(path: string, body?: unknown): Promise<any> {
     cache: "no-store",
     method:
       path === "board" ||
+      path.startsWith("board?") ||
       path === "operations" ||
       path.startsWith("inventory?") ||
       path.startsWith("history?") ||

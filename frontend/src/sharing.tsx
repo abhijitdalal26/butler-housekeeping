@@ -48,9 +48,11 @@ function WelcomeShare({
   const qr = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const canShareImage = navigator.canShare?.({
-    files: [new File(["png"], "room.png", { type: "image/png" })],
-  });
+  const canShareImage =
+    expanded &&
+    navigator.canShare?.({
+      files: [new File(["png"], "room.png", { type: "image/png" })],
+    });
   async function share() {
     setFailed(false);
     try {
@@ -83,23 +85,25 @@ function WelcomeShare({
       >
         <MessageCircle /> WhatsApp · text + link
       </a>
-      <div hidden={!expanded}>
-        <div className="shareintro">
-          <QRCodeCanvas
-            ref={qr}
-            value={url}
-            size={640}
-            level="M"
-            marginSize={4}
-            title={"Guest link for room " + room}
-            style={{ width: "100%", height: "auto" }}
-          />
-          <div>
-            <strong>Scan for room {room}</strong>
-            <p>This link expires at checkout.</p>
+      {expanded && (
+        <div>
+          <div className="shareintro">
+            <QRCodeCanvas
+              ref={qr}
+              value={url}
+              size={640}
+              level="M"
+              marginSize={4}
+              title={"Guest link for room " + room}
+              style={{ width: "100%", height: "auto" }}
+            />
+            <div>
+              <strong>Scan for room {room}</strong>
+              <p>This link expires at checkout.</p>
+            </div>
           </div>
         </div>
-      </div>
+      )}
       {canShareImage && (
         <button
           className="action copy-welcome"
@@ -129,14 +133,34 @@ export function GuestLinks({
 }) {
   const [show, setShow] = useState(welcome ? (rooms[0]?.guestLink ?? "") : "");
   const [copied, setCopied] = useState("");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(10);
   const links = rooms.filter((r) => r.guestLink);
+  const matches = links.filter((r) => String(r.number).includes(query.trim()));
   if (!links.length)
     return (
       <p>No active guest links. Check in a guest in a ready room first.</p>
     );
   return (
     <>
-      {links.map((r) => {
+      {links.length > 1 && (
+        <label>
+          Find an occupied room
+          <input
+            type="search"
+            placeholder="Enter room number"
+            inputMode="numeric"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(10);
+              setShow("");
+            }}
+          />
+        </label>
+      )}
+      {!matches.length && <p>No occupied rooms match that number.</p>}
+      {matches.slice(0, limit).map((r) => {
         const path = r.guestLink!;
         const url = location.origin + path;
         const expanded = show === path;
@@ -189,13 +213,20 @@ export function GuestLinks({
                 )}
               </button>
             </div>
-            <WelcomeShare
-              room={r.number}
-              {...{ greeting, message, url, expanded }}
-            />
+            {(expanded || links.length === 1) && (
+              <WelcomeShare
+                room={r.number}
+                {...{ greeting, message, url, expanded }}
+              />
+            )}
           </div>
         );
       })}
+      {matches.length > limit && (
+        <button className="action" onClick={() => setLimit(limit + 10)}>
+          Show more rooms ({matches.length - limit} remaining)
+        </button>
+      )}
     </>
   );
 }

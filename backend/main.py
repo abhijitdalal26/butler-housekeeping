@@ -312,18 +312,36 @@ def task_origin(task, user):
 
 
 @app.get("/api/board")
-def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")]):
+def board(
+    user: Annotated[db.Workspace, allow("supervisor", "reception", "cleaner")],
+    number: int | None = None,
+):
     today = now().date()
     db.refresh_arrivals(today)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
-        records = list(s.scalars(select(Room).order_by(Room.number)))
+
+        def scoped(column):
+            return column == number if number is not None else True
+
+        records = list(
+            s.scalars(select(Room).where(scoped(Room.number)).order_by(Room.number))
+        )
+        counts = {}
+        if number is not None and user.role in ("manager", "supervisor"):
+            counts = dict(
+                s.execute(
+                    select(Task.cleaner, func.count())
+                    .where(Task.closed.is_(None))
+                    .group_by(Task.cleaner)
+                ).all()
+            )
         names = {}
         if user.role in ("manager", "reception"):
             names = dict(
                 s.execute(
-                    select(db.StayInfo.stay, db.StayInfo.name).join(
-                        Room, Room.stay == db.StayInfo.stay
-                    )
+                    select(db.StayInfo.stay, db.StayInfo.name)
+                    .join(Room, Room.stay == db.StayInfo.stay)
+                    .where(scoped(Room.number))
                 ).all()
             )
         rooms = {
@@ -352,7 +370,11 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 .join(Request, Task.source == Request.id)
                 .join(Room, Room.number == Task.room)
                 .outerjoin(Cleaner, Cleaner.id == Task.cleaner)
-                .where(Request.stay == Room.stay, Task.closed.is_not(None))
+                .where(
+                    scoped(Task.room),
+                    Request.stay == Room.stay,
+                    Task.closed.is_not(None),
+                )
                 .order_by(Task.closed.desc())
             ):
                 rooms[task.room].setdefault("completed", []).append(
@@ -370,7 +392,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             s.execute(
                 select(db.WorkStarted.task, db.WorkStarted.at)
                 .join(Task)
-                .where(Task.closed == None)
+                .where(scoped(Task.room), Task.closed == None)
             ).all()
         )
         dispatched = {}
@@ -383,7 +405,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         for t, priority in s.execute(
             select(Task, db.CleaningPriority.task)
             .outerjoin(db.CleaningPriority)
-            .where(Task.closed.is_(None))
+            .where(scoped(Task.room), Task.closed.is_(None))
             .order_by(Task.id)
         ):
             if t.source:
@@ -406,6 +428,7 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             .join(Note)
             .join(Room, Room.number == Request.room)
             .where(
+                scoped(Request.room),
                 Request.stay == Room.stay,
                 (Note.expires == None) | (Note.expires >= today),
             )
@@ -419,7 +442,10 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
                 select(db.Escalation, Request, Room.stay)
                 .join_from(db.Escalation, Request)
                 .join_from(Request, Room)
-                .where((db.Escalation.decision == None) | (Request.stay == Room.stay))
+                .where(
+                    scoped(Request.room),
+                    (db.Escalation.decision == None) | (Request.stay == Room.stay),
+                )
                 .order_by(db.Escalation.created)
             ):
                 cases[req.id] = case
@@ -440,7 +466,10 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
         for req, stay in s.execute(
             select(Request, Room.stay)
             .join(Room)
-            .where((Request.stay == Room.stay) | (Request.status != "done"))
+            .where(
+                scoped(Request.room),
+                (Request.stay == Room.stay) | (Request.status != "done"),
+            )
             .order_by(Request.created.desc())
         ):
             current = bool(stay and req.stay == stay)
@@ -511,7 +540,16 @@ def board(user: Annotated[db.Workspace, allow("supervisor", "reception", "cleane
             **({"team": list(team.values())} if user.role == "cleaner" else {}),
             "rooms": sorted(rooms.values(), key=lambda r: not r["arrival"]),
             "cleaners": [
-                {"id": c.id, "name": c.name, "onDuty": status == "On duty"}
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "onDuty": status == "On duty",
+                    **(
+                        {"openJobs": counts.get(c.id, 0)}
+                        if number is not None and user.role in ("manager", "supervisor")
+                        else {}
+                    ),
+                }
                 for c, status in s.execute(
                     select(Cleaner, dispatch.Duty.status)
                     .outerjoin(dispatch.Duty)
@@ -1313,7 +1351,7 @@ def operations(
     db.refresh_arrivals(now().date())
     if os.getenv("VERCEL"):
         dispatch.tick_if_due()
-    with Session(db.engine) as s:
+    with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
         rooms = s.execute(select(Room.number, Room.status, Room.arrival)).all()
         people = s.execute(select(Cleaner, dispatch.Duty).join(dispatch.Duty)).all()
@@ -1333,16 +1371,32 @@ def operations(
             )
         )
         jobs = []
-        for task, clock, started, version in s.execute(
+        work = (
             select(Task, dispatch.Ticket, db.WorkStarted.at, Room.version)
             .join(Room, Room.number == Task.room)
             .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
             .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
             .where(Task.closed.is_(None))
             .order_by(Task.id)
-        ):
-            if user.role == "cleaner" and task.cleaner != user.cleaner:
-                continue
+        )
+        instructions = {}
+        if user.role == "cleaner":
+            work = work.where(Task.cleaner == user.cleaner)
+            assigned_rooms = select(Task.room).where(
+                Task.closed.is_(None), Task.cleaner == user.cleaner
+            )
+            for number, description in s.execute(
+                select(Request.room, Note.description)
+                .join(Note)
+                .join(Room, Room.number == Request.room)
+                .where(
+                    Request.room.in_(assigned_rooms),
+                    Request.stay == Room.stay,
+                    (Note.expires.is_(None)) | (Note.expires >= today),
+                )
+            ):
+                instructions.setdefault(number, []).append(description)
+        for task, clock, started, version in s.execute(work):
             job = {
                 "id": task.id,
                 "room": task.room,
@@ -1353,6 +1407,10 @@ def operations(
                 "started": started,
                 "version": version,
                 "priority": task.id in priority,
+                "instructions": instructions.get(task.room, []),
+                "respondBy": clock.offered + dispatch.response_window()
+                if clock and task.cleaner and not (clock.acknowledged or started)
+                else None,
                 "opened": clock.opened if clock else None,
                 "due": clock.due if clock else None,
                 "ack": bool(clock and clock.acknowledged),
@@ -1395,7 +1453,17 @@ def operations(
             "reviews": s.scalar(
                 select(func.count())
                 .select_from(Request)
-                .where(Request.status == "review")
+                .outerjoin(db.Clarification)
+                .where(
+                    (Request.status == "review")
+                    | (
+                        (Request.status == "processing")
+                        & (
+                            func.coalesce(db.Clarification.replied, Request.created)
+                            < now() - timedelta(minutes=1)
+                        )
+                    )
+                )
             )
             if user.role in ("manager", "supervisor")
             else 0,
@@ -1440,6 +1508,20 @@ def inventory(
         if arrivals:
             query = query.where(Room.arrival == now().date())
         total = s.scalar(select(func.count()).select_from(query.subquery()))
+        rooms = list(
+            s.scalars(query.order_by(Room.number).offset(max(page, 0) * 20).limit(20))
+        )
+        cleaning = dict(
+            s.execute(
+                select(Task.room, db.WorkStarted.at)
+                .outerjoin(db.WorkStarted)
+                .where(
+                    Task.room.in_([r.number for r in rooms]),
+                    Task.kind == "turnover",
+                    Task.closed.is_(None),
+                )
+            ).all()
+        )
         return {
             "total": total,
             "rooms": [
@@ -1448,10 +1530,9 @@ def inventory(
                     "status": r.status,
                     "category": r.category,
                     "arrival": r.arrival == now().date(),
+                    "cleaning": cleaning.get(r.number) is not None,
                 }
-                for r in s.scalars(
-                    query.order_by(Room.number).offset(max(page, 0) * 20).limit(20)
-                )
+                for r in rooms
             ],
         }
 
@@ -1471,7 +1552,13 @@ if dist.exists():
     @app.get("/{workspace}", include_in_schema=False)
     def workspace(
         workspace: Literal[
-            "housekeeping", "cleaner", "guest", "supervisor", "reception", "manager"
+            "housekeeping",
+            "cleaner",
+            "guest",
+            "supervisor",
+            "reception",
+            "manager",
+            "explanation",
         ],
     ):
         return FileResponse(dist / "index.html")
