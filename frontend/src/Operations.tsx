@@ -26,6 +26,7 @@ import {
   initials,
   employeeNumber,
   matchesEmployee,
+  staffAvailability as availability,
 } from "./model";
 import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
@@ -124,11 +125,6 @@ function staffSummary(p: Person) {
     );
   return availability(p);
 }
-function availability(p: Person) {
-  if (p.status !== "On duty") return p.status;
-  if (p.jobs.some((j) => j.started)) return "Working";
-  return p.jobs.length ? "Queued" : "Available";
-}
 const labels: Record<string, string> = {
   Turnovers: "After checkout",
   "Guest cleaning": "Guest room cleaning",
@@ -214,6 +210,8 @@ export function Operations({
   const [filter, setFilter] = useState("All work");
   const [expanded, setExpanded] = useState<number>();
   const [assign, setAssign] = useState<number>();
+  const [following, setFollowing] = useState<number>();
+  useEffect(() => setFollowing(undefined), [tab]);
   const [limit, setLimit] = useState(6);
   const [logging, setLogging] = useState(false);
   const [requestError, setRequestError] = useState("");
@@ -397,6 +395,8 @@ export function Operations({
     );
   }
   function jobRow(j: Job) {
+    const stalled = supervisor && !!j.started && late(j);
+    const checking = stalled && following === j.id && assign !== j.id;
     const remaining = j.respondBy
       ? Math.ceil((Date.parse(j.respondBy) - now) / 60000)
       : null;
@@ -446,7 +446,9 @@ export function Operations({
               : j.started
                 ? staff.get(j.owner)?.status !== "On duty"
                   ? "Housekeeper off duty · Needs coverage"
-                  : "In progress"
+                  : elapsed(j.started, now) === 0
+                    ? "Just started"
+                    : `In progress for ${elapsed(j.started, now)} min`
                 : j.ack
                   ? "Accepted"
                   : response}
@@ -555,6 +557,8 @@ export function Operations({
             </select>
             <button onClick={() => setAssign(undefined)}>Cancel</button>
           </div>
+        ) : stalled && !checking ? (
+          <button onClick={() => setFollowing(j.id)}>Follow up</button>
         ) : !onDuty.some((p) => p.id !== j.owner) ? (
           <button
             onClick={() => {
@@ -583,6 +587,15 @@ export function Operations({
               {j.started ? "Transfer" : j.owner ? "Reassign" : "Assign"}{" "}
               <ChevronRight />
             </button>
+          </div>
+        )}
+        {checking && (
+          <div className="op-decisions task-follow-up">
+            <span>
+              Check with {name(j.owner)} about room {j.room}. Transfer only
+              after they have stopped work.
+            </span>
+            <button onClick={() => setFollowing(undefined)}>Keep assigned</button>
           </div>
         )}
       </div>
@@ -1478,7 +1491,7 @@ export function Operations({
                           setExpanded(expanded === p.id ? undefined : p.id)
                         }
                       >
-                        <i className="avatar" aria-hidden="true">
+                        <i className="avatar" data-availability={availability(p)} aria-hidden="true">
                           {initials(p.name)}
                         </i>
                         {p.name}

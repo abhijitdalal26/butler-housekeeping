@@ -454,11 +454,14 @@
 .request-cards {
   margin: 8px 0;
 }
-.request-cards .job-record .request-next {
-  flex-wrap: nowrap;
+.request-next > div {
+  flex: 1 1 155px;
+  overflow-wrap: normal;
 }
 .request-next .action {
-  flex-shrink: 0;
+  width: auto;
+  margin: 0 0 0 auto;
+  flex: none;
 }
 @media (max-width: 680px) {
   .requests .op-title .last-updated {
@@ -489,9 +492,6 @@
   }
   .requests .inbox-pager:not(:has(button)) {
     display: none;
-  }
-  .request-cards .job-record .request-next {
-    flex-wrap: wrap;
   }
 }
 

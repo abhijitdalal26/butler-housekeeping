@@ -296,6 +296,15 @@ export const initials = (name: string) =>
     .map((w) => w[0])
     .join("");
 
+export function staffAvailability(person: {
+  status: string;
+  jobs: { started: boolean | string | null }[];
+}) {
+  if (person.status !== "On duty") return person.status;
+  if (person.jobs.some((job) => job.started)) return "Working";
+  return person.jobs.length ? "Queued" : "Available";
+}
+
 export const employeeNumber = (id: number) =>
   "HK-" + String(id).padStart(3, "0");
 export function matchesEmployee(

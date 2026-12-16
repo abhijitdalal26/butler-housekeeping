@@ -22,6 +22,7 @@ import {
   role,
   cleanerPath, employeeNumber, matchesEmployee,
   selectCleaner,
+  staffAvailability,
   stay,
   initials,
   Room,
@@ -152,17 +153,25 @@ export function Picker({ children }: { children: React.ReactNode }) {
         </div>
         {matches?.length===0 && <p>No matching profiles. <button onClick={()=>setSearch("")}>Clear search</button></p>}
         <div className="profiles">
-          {people ? visible?.map((c) => (
-            <a key={c.id} className="profile" href={cleanerPath(c, people)}>
-              <i className={"avatar a" + c.id}>{initials(c.name)}</i>
-              <span>
-                {c.name}
-                <small>{employeeNumber(c.id)} · {data?.duties[c.id]}</small>
-                <small>{data?.team?.find(p=>p.id===c.id)?.jobs.length ?? 0} open</small>
-              </span>
-              <ChevronRight />
-            </a>
-          )) : "Loading team…"}
+          {people ? visible?.map((c) => {
+            const tasks = data?.team?.find((p) => p.id === c.id)?.jobs ?? [];
+            const current = tasks.find((task) => task.started);
+            const status = staffAvailability({
+              status: data?.duties[c.id] ?? "Unknown",
+              jobs: tasks,
+            });
+            return (
+              <a key={c.id} className="profile" href={cleanerPath(c, people)}>
+                <i className="avatar" data-availability={status}>{initials(c.name)}</i>
+                <span>
+                  {c.name}
+                  <small>{employeeNumber(c.id)} · {status === "Queued" ? "Assigned" : status}</small>
+                  <small>{current && `Room ${current.room} · `}{tasks.length} open</small>
+                </span>
+                <ChevronRight />
+              </a>
+            );
+          }) : "Loading team…"}
         </div>
         {!search.trim() && people && people.length > 4 && <button className="op-more" onClick={()=>setAll(!all)}>{all?"Show fewer profiles":"Show all "+people.length+" profiles"}</button>}
         {data && (

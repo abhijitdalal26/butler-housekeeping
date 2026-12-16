@@ -454,6 +454,13 @@
 .op-decisions strong {
   margin-right: auto;
 }
+.task-follow-up {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+.task-follow-up span {
+  flex: 1 1 220px;
+}
 .op-decisions button {
   color: inherit;
   text-decoration: underline;

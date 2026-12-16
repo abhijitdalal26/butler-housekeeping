@@ -395,7 +395,15 @@ a {
 .profile .avatar {
   width: 39px;
   height: 39px;
+  flex: none;
 }
+.avatar[data-availability="Available"] { background: #d8f3e3; color: #145638; }
+.avatar[data-availability="Working"] { background: #dceaff; color: #214e92; }
+.avatar[data-availability="Queued"] { background: #ffedbc; color: #754800; }
+.avatar[data-availability="On break"] { background: #eee2fa; color: #673790; }
+.avatar[data-availability="Off duty"],
+.avatar[data-availability="Unknown"] { background: #e9edf1; color: #495460; }
+.avatar[data-availability="Absent"] { background: #ffe1df; color: #982f29; }
 .shift {
   width: min(100%, 570px);
   margin-top: 16px;
