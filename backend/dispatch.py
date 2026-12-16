@@ -153,11 +153,15 @@ def dispatch(s):
         .where(db.Task.closed.is_(None))
         .order_by(Ticket.due, db.Task.id)
     ).all()
+    from .simulation import Sample, Simulation, enabled
+
+    state = s.get(Simulation, 1) if enabled() else None
+    paused = set(s.scalars(select(Sample.task))) if state and state.paused else set()
     roster, workload, missed = assignment_state(s, (row[0] for row in active))
     now = db.now()
     window = response_window()
     for task, clock, started in active:
-        if started or task.room not in locked:
+        if started or task.id in paused or task.room not in locked:
             continue
         clock = ensure_ticket(s, task, clock)
         owner = task.cleaner
