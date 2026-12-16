@@ -366,9 +366,3 @@ def seed(*, reset_demo=False):
 
         dispatch.expand(s)
         balance(s)
-
-        # Only a brand-new preview has exclusively generated seed tasks.
-        from . import simulation
-
-        if simulation.enabled():
-            s.add_all(simulation.Sample(task=key) for key in s.scalars(select(Task.id)))

@@ -16,7 +16,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from sqlalchemy import String, func, select, text
 from sqlalchemy.orm import Session, contains_eager, joinedload, raiseload
 
-from . import ai, db, dispatch, manager, simulation
+from . import ai, db, dispatch, manager
 from .db import Cleaner, Event, Note, Request, Room, Task, now, uid
 
 
@@ -592,7 +592,6 @@ def transition(s, r, kind, at):
     for task in s.scalars(
         select(Task).where(Task.room == r.number, Task.closed == None)
     ):
-        simulation.claim(s, task)
         task.closed = now()
         if task.source:
             name = s.get(Cleaner, task.cleaner).name if task.cleaner else "Unassigned"
@@ -678,7 +677,6 @@ def task_room(s, id, version):
     s.refresh(task)
     if task.closed:
         conflict("This task is already closed.")
-    simulation.claim(s, task)
     r.version += 1
     return task, r
 
@@ -1281,7 +1279,6 @@ def prioritize_jobs(data: Dispatch):
                 or s.get(db.CleaningPriority, task.id)
             ):
                 conflict("This cleaning list changed.")
-            simulation.claim(s, task)
             s.add(db.CleaningPriority(task=task.id))
             r.version += 1
             jobs.append(task)
@@ -1417,16 +1414,7 @@ def dispatch_tick(authorization: str = Header(default="")):
     return {"ok": True}
 
 
-@app.post("/api/manager/simulation/{action}", dependencies=[allow()])
-def demo_control(action: Literal["pause", "resume", "reset"]):
-    if not simulation.enabled():
-        raise HTTPException(404, "Demo mode is disabled.")
-    simulation.tick(action)
-    return {"ok": True}
-
-
 def run_dispatch():
-    simulation.tick()
     with Session(db.engine) as s, s.begin():
         dispatch.dispatch(s)
 
@@ -1441,7 +1429,6 @@ def operations(
     db.refresh_arrivals(now().date())
     if os.getenv("VERCEL"):
         # The scheduled sweep remains the fallback when the dashboard is closed.
-        background.add_task(simulation.tick)
         background.add_task(dispatch.tick_if_due)
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
@@ -1467,9 +1454,7 @@ def operations(
                 db.WorkStarted.at,
                 Room.version,
                 db.CleaningPriority.task,
-                simulation.Sample.task,
             )
-            .outerjoin(simulation.Sample, simulation.Sample.task == Task.id)
             .options(raiseload(Task.origin))
             .outerjoin(db.CleaningPriority, db.CleaningPriority.task == Task.id)
             .join(Room, Room.number == Task.room)
@@ -1495,8 +1480,7 @@ def operations(
                 )
             ):
                 instructions.setdefault(number, []).append(description)
-        demo = s.get(simulation.Simulation, 1) if simulation.enabled() else None
-        for task, clock, started, version, priority, sample in s.execute(work):
+        for task, clock, started, version, priority in s.execute(work):
             job = {
                 "id": task.id,
                 "room": task.room,
@@ -1509,7 +1493,6 @@ def operations(
                 "started": started,
                 "version": version,
                 "priority": priority is not None,
-                "simulated": sample is not None,
                 "instructions": instructions.get(task.room, []),
                 "respondBy": clock.offered + dispatch.response_window()
                 if clock and task.cleaner and not (clock.acknowledged or started)
@@ -1639,9 +1622,6 @@ def operations(
             if user.role in ("manager", "supervisor")
             else 0,
             "completed": completed,
-            "demo": {"paused": demo.paused if demo else None}
-            if simulation.enabled()
-            else None,
             "date": today,
             "incoming": incoming,
             "readiness": [by_floor[f] for f in floors],

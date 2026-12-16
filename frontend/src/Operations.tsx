@@ -6,9 +6,6 @@ import { ShiftChart } from "./ShiftCharts";
 import { useEffect, useMemo, useState } from "react";
 import {
   BedDouble,
-  Pause,
-  Play,
-  RotateCcw,
   LayoutDashboard,
   Inbox,
   BellRing,
@@ -41,7 +38,6 @@ import {
 } from "lucide-react";
 
 type Job = {
-  simulated: boolean;
   workType: string;
   turnover: boolean;
   instructions: string[];
@@ -66,7 +62,6 @@ type Person = {
   jobs: Job[];
 };
 type Summary = {
-  demo: { paused: string | null } | null;
   directory: {
     category: string;
     status: string;
@@ -325,9 +320,6 @@ export function Operations({
       setAssign(undefined);
       const action = path.split("?")[0].split("/").pop();
       const notices: Record<string, string> = {
-        pause: "Demo paused · Your controls still work",
-        resume: "Demo running",
-        reset: "Sample work reset · Manual tasks kept",
         duty: "Duty status updated",
         assignee: "Assignment updated",
         start: "Task started",
@@ -347,10 +339,7 @@ export function Operations({
   }
   const people = data?.team ?? [];
   const jobs = data?.jobs ?? [];
-  const paused = data?.demo?.paused;
-  const taskTime = (j: Job) =>
-    j.simulated && paused ? Date.parse(paused) : now;
-  const late = (j: Job) => Date.parse(j.due) <= taskTime(j);
+  const late = (j: Job) => Date.parse(j.due) <= now;
   const followUp = (p: Person) => !!p.timeouts || p.jobs.some(late);
   const matchedStaff = people.filter(
     (p) =>
@@ -384,9 +373,8 @@ export function Operations({
     );
   }
   function jobRow(j: Job) {
-    const timeNow = taskTime(j);
     const remaining = j.respondBy
-      ? Math.ceil((Date.parse(j.respondBy) - timeNow) / 60000)
+      ? Math.ceil((Date.parse(j.respondBy) - now) / 60000)
       : null;
     const response =
       remaining === null
@@ -400,7 +388,7 @@ export function Operations({
       100,
       Math.max(
         0,
-        ((timeNow - Date.parse(j.opened)) /
+        ((now - Date.parse(j.opened)) /
           (Date.parse(j.due) - Date.parse(j.opened))) *
           100,
       ),
@@ -427,13 +415,6 @@ export function Operations({
             </button>
           )}
           <small>
-            {j.simulated ? (
-              <span className="sample-tag">
-                {paused ? "Demo paused" : "Demo"}
-              </span>
-            ) : j.started ? (
-              <span className="manual-tag">Manual</span>
-            ) : null}
             {j.priority && "Priority · "}
             {personal ? "" : name(j.owner) + " · "}
             {!j.owner
@@ -456,15 +437,14 @@ export function Operations({
         <div className={"op-time " + (late(j) ? "late" : "")}>
           <span>
             <Clock3 />
-            {elapsed(j.opened, timeNow)}m{" "}
+            {elapsed(j.opened, now)}m{" "}
             {String(
-              Math.max(0, Math.floor((timeNow - Date.parse(j.opened)) / 1000)) %
-                60,
+              Math.max(0, Math.floor((now - Date.parse(j.opened)) / 1000)) % 60,
             ).padStart(2, "0")}
             s open ·{" "}
             {late(j)
-              ? elapsed(j.due, timeNow)
-                ? elapsed(j.due, timeNow) + "m overdue"
+              ? elapsed(j.due, now)
+                ? elapsed(j.due, now) + "m overdue"
                 : "Just overdue"
               : "due " +
                 new Date(j.due).toLocaleTimeString([], {
@@ -714,59 +694,6 @@ export function Operations({
             </h1>
           </div>
           <div className="op-tools">
-            {role === "manager" && data?.demo && (
-              <div
-                className="demo-controls"
-                role="group"
-                aria-label="Demo simulation"
-                data-paused={!!paused}
-              >
-                <span>{paused ? "Demo paused" : "Demo live"}</span>
-                <button
-                  disabled={busy}
-                  title={
-                    paused
-                      ? "Restart automatic sample tasks"
-                      : "Freeze sample tasks for a presentation"
-                  }
-                  onClick={() =>
-                    change(
-                      "manager/simulation/" + (paused ? "resume" : "pause"),
-                    )
-                  }
-                >
-                  {paused ? (
-                    <>
-                      <Play />
-                      Resume
-                    </>
-                  ) : (
-                    <>
-                      <Pause />
-                      Pause
-                    </>
-                  )}
-                </button>
-                <button
-                  disabled={busy}
-                  title="Reset sample work"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Reset simulated tasks and their history for everyone? Manual tasks are kept. " +
-                          (paused
-                            ? "The simulation will stay paused."
-                            : "A fresh set of sample tasks will start."),
-                      )
-                    )
-                      void change("manager/simulation/reset");
-                  }}
-                >
-                  <RotateCcw />
-                  Reset
-                </button>
-              </div>
-            )}
             {tab !== "Requests" && <LastUpdated at={updated} />}
             {(role === "manager" || reception) && (
               <button
@@ -783,12 +710,6 @@ export function Operations({
             )}
           </div>
         </div>
-        {role === "manager" && paused && (
-          <div className="demo-hint">
-            Sample tasks are frozen for everyone. Reset clears the samples for a
-            clean walkthrough. You can still log, start and finish work.
-          </div>
-        )}
         {logging && data && (
           <Panels
             panel={{ type: "guest" }}
