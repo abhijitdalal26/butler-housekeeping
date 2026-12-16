@@ -260,13 +260,24 @@ export function Operations({
     const cleaning = new Set(
       data.jobs.filter((j) => j.turnover && j.started).map((j) => j.room),
     );
-    const matches = data.directory
+    const directory = floor
+      ? data.directory.map((group) => ({
+          ...group,
+          numbers: group.numbers.filter(
+            (number) => Math.floor(number / 100) === Number(floor),
+          ),
+        }))
+      : data.directory;
+    const counts: Record<string, number> = { dirty: 0, ready: 0, occupied: 0 };
+    for (const group of directory) {
+      counts[group.status] += group.numbers.length;
+    }
+    const matches = directory
       .filter((group) => !status || group.status === status)
       .flatMap(({ numbers, ...group }) =>
         numbers
           .filter(
             (number) =>
-              (!floor || Math.floor(number / 100) === Number(floor)) &&
               String(number).includes(q.trim()) &&
               (!arrival ||
                 data.scheduled[number] === (arrivalDay || data.date)),
@@ -279,6 +290,7 @@ export function Operations({
       )
       .sort((a, b) => a.number - b.number);
     return {
+      counts,
       total: matches.length,
       rooms: matches.slice(page * pageSize, (page + 1) * pageSize),
     };
@@ -1712,7 +1724,8 @@ export function Operations({
                     <option value="">All statuses</option>
                     {["dirty", "ready", "occupied"].map((s) => (
                       <option key={s} value={s}>
-                        {s} ({data.statuses[s]} hotel-wide)
+                        {s} ({floor ? results?.counts[s] : data.statuses[s]}
+                        {floor ? "" : " hotel-wide"})
                       </option>
                     ))}
                   </select>
