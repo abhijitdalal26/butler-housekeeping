@@ -79,7 +79,11 @@ a {
 }
 @media (min-width: 761px) {
   dialog:has(.switchboard) {
-    width: min(640px, 94vw);
+    width: min(740px, 94vw);
+  }
+  .switchboard :is(a, button) {
+    min-height: 112px;
+    cursor: pointer;
   }
 }
 .switchboard {

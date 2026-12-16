@@ -94,9 +94,10 @@ The [manager dashboard](https://butlerboard.vercel.app/) is the starting point. 
 
 The board is organized around the decisions staff make during a shift.
 
-- **Find work.** Use Activity to filter open jobs and Requests to review guest messages. Team shows availability, assignments and duty controls.
+- **Manager.** Start on Overview for arrivals, approvals, overdue work and coverage gaps. Open Staffing to see availability and missed responses, or Requests to follow a guest message.
+- **Supervisor.** Choose **Switch role** and open **Supervisor**. Use Team to change duty status and Activity to assign or transfer tasks. The shift queue links to requests awaiting review.
 - **See priorities.** Select an overview count to open matching work. Rooms has a searchable grid and list with floor, date and status filters.
-- **Act on a room.** A dirty room shows its housekeeper and a **Mark cleaned** action. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
+- **Act on a room.** Supervisors can open a dirty room to see its housekeeper and select **Mark cleaned**. Occupied rooms show guest tasks and instructions. Ready rooms are available for check-in. Tap a room number for the details available to that role.
 - **Stay in sync.** Visible boards and guest requests refresh every five seconds and when you return or reconnect. Last updated shows the most recent successful refresh. The Rooms filters work on mobile too. Choose Ready to check in a guest. If a colleague changes a room while a form is open, check the latest version before trying again.
 
 ### Ask Butler
@@ -183,7 +184,7 @@ Staff can inspect rooms, assign a housekeeper, mark cleaning complete and check 
 
 The dispatcher compares on-duty staff using estimated work minutes and floor distance. A turnover counts as 30 minutes and a delivery as five. The demo allows five minutes to accept an assignment, 15 minutes for guest service and 90 minutes for a turnover. Set ACK_MINUTES, GUEST_TARGET_MINUTES and TURNOVER_TARGET_MINUTES to adjust those defaults.
 
-Unstarted work can move after a missed response, a duty change or a projected delay. The original service deadline travels with the task. A supervisor confirms handoffs for active work. Review the shift queue and recent handoffs in Overview. The local app checks every 30 seconds. On Vercel, dashboard reads trigger checks at most once every 45 seconds. The scheduled GitHub workflow requests a check every five minutes and can be delayed. Configure BUTLER_DISPATCH_SECRET on GitHub to match CRON_SECRET on Vercel.
+Unstarted work can move after a missed response, a duty change or a projected delay. The original service deadline travels with the task. A supervisor confirms handoffs for active work. Review the shift queue and recent handoffs in Supervisor under Activity. The local app checks every 30 seconds. On Vercel, dashboard reads trigger checks at most once every 45 seconds. The scheduled GitHub workflow requests a check every five minutes and can be delayed. Configure BUTLER_DISPATCH_SECRET on GitHub to match CRON_SECRET on Vercel.
 
 ### What the AI, supervisor and manager decide
 

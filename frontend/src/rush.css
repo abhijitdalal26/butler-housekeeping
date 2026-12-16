@@ -363,6 +363,25 @@ html:has(.rush-actions) {
   background: #dceee5;
   border-color: #39785d;
 }
+@media (min-width: 851px) {
+  .ops .bar .switch-role {
+    background: #174c3c;
+    color: white;
+    border-color: #174c3c;
+    font-size: 16px;
+    font-weight: 700;
+    gap: 10px;
+    padding: 12px 18px;
+  }
+  .ops .bar .switch-role:hover {
+    background: #0e3529;
+  }
+}
+@media (max-width: 850px) {
+  .ops .switch-role svg:first-child {
+    display: none;
+  }
+}
 .ops .how-link:hover {
   text-decoration: underline;
 }

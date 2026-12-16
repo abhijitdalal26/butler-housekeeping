@@ -163,24 +163,19 @@ export function Operations({
 }) {
   const personal = role === "cleaner";
   const reception = role === "reception";
+  const manager = role === "manager";
+  const supervisor = role === "supervisor";
   const tabs = personal
     ? ["My tasks", "History"]
     : reception
       ? ["Rooms"]
-      : [
-          "Overview",
-          "Activity",
-          ...(role === "manager" ? ["Requests"] : []),
-          "Rooms",
-          "Team",
-          "Reports",
-        ];
+      : supervisor
+        ? ["Team", "Activity", "Rooms", "Reports"]
+        : ["Overview", "Rooms", "Requests", "Team", "Reports"];
   function currentTab() {
     const target = new URLSearchParams(location.search).get("tab");
-    return (
-      tabs.find((t) => t.toLowerCase() === target) ??
-      (role === "supervisor" ? "Team" : tabs[0])
-    );
+    if (manager && target === "activity") return "Activity";
+    return tabs.find((t) => t.toLowerCase() === target) ?? tabs[0];
   }
   const [tab, selectTab] = useState(currentTab);
   const [archive, setArchive] = useState(false);
@@ -356,7 +351,9 @@ export function Operations({
       (!rosterFilter ||
         (rosterFilter === "Follow up"
           ? followUp(p)
-          : p.status === rosterFilter || availability(p) === rosterFilter)) &&
+          : rosterFilter === "Missed response"
+            ? !!p.timeouts
+            : p.status === rosterFilter || availability(p) === rosterFilter)) &&
       matchesEmployee(p, staffSearch),
   );
   const onDuty = people.filter((p) => p.status === "On duty");
@@ -366,15 +363,32 @@ export function Operations({
   const name = (id: number | null) =>
     id ? (staff.get(id)?.name ?? "Unknown") : "Unassigned";
   function duty(p: Person) {
+    const queued = p.jobs.filter((job) => !job.started).length;
+    const activeJob = p.jobs.find((job) => job.started);
     return (
       <select
         data-duty={p.status}
         aria-label={"Duty for " + p.name}
         value={p.status}
         disabled={busy}
-        onChange={(e) =>
-          change("team/" + p.id + "/duty", { status: e.target.value })
-        }
+        onChange={(e) => {
+          const status = e.target.value;
+          if (p.status === "On duty" && status !== "On duty" && p.jobs.length) {
+            const details = [`Set ${p.name} to ${status}?`];
+            if (queued) {
+              details.push(
+                `${queued} queued ${queued === 1 ? "task" : "tasks"} will go to available staff or wait for coverage.`,
+              );
+            }
+            if (activeJob) {
+              details.push(
+                `Room ${activeJob.room} is in progress. A supervisor must confirm the handoff.`,
+              );
+            }
+            if (!window.confirm(details.join("\n\n"))) return;
+          }
+          change("team/" + p.id + "/duty", { status });
+        }}
       >
         {shifts.map((s) => (
           <option key={s}>{s}</option>
@@ -431,7 +445,7 @@ export function Operations({
               ? "No housekeeper assigned"
               : j.started
                 ? staff.get(j.owner)?.status !== "On duty"
-                  ? "Housekeeper off duty · Transfer task"
+                  ? "Housekeeper off duty · Needs coverage"
                   : "In progress"
                 : j.ack
                   ? "Accepted"
@@ -505,7 +519,7 @@ export function Operations({
               </>
             )}
           </div>
-        ) : assign === j.id ? (
+        ) : manager ? null : assign === j.id ? (
           <div className="op-actions">
             <select
               autoFocus
@@ -553,18 +567,6 @@ export function Operations({
           </button>
         ) : (
           <div className="op-actions">
-            {role === "manager" && j.turnover && !j.started && !j.priority && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  change("manager/dispatch", {
-                    targets: [{ room: j.room, task: j.id, version: j.version }],
-                  })
-                }
-              >
-                Prioritize
-              </button>
-            )}
             <button
               onClick={() => {
                 if (
@@ -608,6 +610,7 @@ export function Operations({
   const stage = (j: Job) =>
     j.started ? "In progress" : j.owner ? "Queued" : "Unassigned";
   const filtered = sorted.filter((j) => {
+    if (tab === "Overview") return late(j) || needsHelp(j);
     if (tab !== "Activity") return true;
     const match =
       filter === "All work" ||
@@ -630,8 +633,7 @@ export function Operations({
   });
   const countStaff = (label: string) =>
     people.filter((p) => availability(p) === label).length;
-  const countStage = (label: string) =>
-    jobs.filter((j) => stage(j) === label).length;
+  const timedOut = people.filter((p) => p.timeouts).length;
   return (
     <div className="ops">
       <header>
@@ -660,7 +662,7 @@ export function Operations({
                 aria-haspopup="dialog"
                 onClick={() => openDesk(undefined, { type: "views" })}
               >
-                Switch role <ChevronsUpDown />
+                <UsersRound /> Switch role <ChevronsUpDown />
               </button>
             </>
           )}
@@ -723,10 +725,12 @@ export function Operations({
                   ? "Today’s operations"
                   : ((
                       {
-                        Activity: "Task activity",
+                        Activity: manager ? "Service status" : "Task activity",
                         Requests: "Request inbox",
                         Reports: "Completion reports",
-                        Team: "Housekeeping team",
+                        Team: manager
+                          ? "Staff availability"
+                          : "Housekeeping team",
                         Rooms: "Rooms & arrivals",
                       } as Record<string, string>
                     )[tab] ?? tab)}
@@ -792,7 +796,12 @@ export function Operations({
             {tabs.map((t) => (
               <button
                 key={t}
-                aria-current={t === tab ? "page" : undefined}
+                aria-current={
+                  t === tab ||
+                  (manager && tab === "Activity" && t === "Overview")
+                    ? "page"
+                    : undefined
+                }
                 onClick={() => {
                   if (t === tab) return;
                   if (t === "Rooms") resetRooms();
@@ -822,7 +831,7 @@ export function Operations({
                 ) : (
                   <UsersRound />
                 )}{" "}
-                {t}
+                {manager && t === "Team" ? "Staffing" : t}
               </button>
             ))}
             {!personal &&
@@ -918,8 +927,49 @@ export function Operations({
                 <JobHistory board={{ date: data.date, cleaners: people }} />
               </section>
             )}
+            {supervisor && (tab === "Team" || tab === "Activity") && (
+              <div className="op-decisions">
+                <Inbox />
+                <strong>Shift queue</strong>
+                <button onClick={() => openDesk(undefined, { type: "queue" })}>
+                  Review requests ({data.reviews})
+                </button>
+                <button onClick={() => showQueue("Overdue")}>
+                  Overdue ({overdueCount})
+                </button>
+                <button onClick={() => showQueue("Need coverage")}>
+                  Needs coverage ({jobs.filter(needsHelp).length})
+                </button>
+              </div>
+            )}
             {tab === "Overview" && (
               <>
+                {(data.approvals > 0 || timedOut > 0) && (
+                  <div className="op-decisions">
+                    <Inbox />
+                    <strong>Needs your attention</strong>
+                    {data.approvals > 0 && (
+                      <button
+                        onClick={() =>
+                          openDesk(undefined, { type: "approvals" })
+                        }
+                      >
+                        Pending approvals ({data.approvals})
+                      </button>
+                    )}
+                    {timedOut > 0 && (
+                      <button
+                        onClick={() => {
+                          setRosterFilter("Missed response");
+                          setStaffSearch("");
+                          setTab("Team");
+                        }}
+                      >
+                        Staff who missed a response today ({timedOut})
+                      </button>
+                    )}
+                  </div>
+                )}
                 <section className="op-metrics">
                   {(
                     [
@@ -1025,19 +1075,10 @@ export function Operations({
                       setTab("Team");
                     }}
                   />
-                  <ShiftChart
-                    title="Open tasks"
-                    rows={[
-                      ["Unassigned", countStage("Unassigned"), "#bf4935"],
-                      ["Queued", countStage("Queued"), "#ba812f"],
-                      ["In progress", countStage("In progress"), "#466aa4"],
-                    ]}
-                    select={showQueue}
-                  />
                 </div>
               </>
             )}
-            {tab === "Activity" && (
+            {supervisor && tab === "Activity" && (
               <section
                 className="work-totals"
                 aria-label="All open tasks by type"
@@ -1132,7 +1173,9 @@ export function Operations({
                   <section className="op-panel" id="work-queue">
                     <div className="op-title">
                       <h2>
-                        {tab === "Overview" ? "Tasks by priority" : "Task list"}{" "}
+                        {tab === "Overview"
+                          ? "Overdue or needing coverage"
+                          : "Task list"}{" "}
                         <small>
                           {filtered.length}{" "}
                           {filtered.length === 1 ? "task" : "tasks"}
@@ -1143,7 +1186,7 @@ export function Operations({
                           className="op-more"
                           onClick={() => showQueue("All work")}
                         >
-                          All activity <ChevronRight />
+                          All tasks <ChevronRight />
                         </button>
                       ) : (
                         <select
@@ -1176,40 +1219,15 @@ export function Operations({
                         </button>
                       </div>
                     )}
-                    {(data.reviews > 0 || data.approvals > 0) && (
-                      <div className="op-decisions">
-                        <Inbox />
-                        <strong>Needs attention</strong>
-                        {data.reviews > 0 && (
-                          <button
-                            onClick={() =>
-                              openDesk(undefined, { type: "queue" })
-                            }
-                          >
-                            Review {data.reviews}{" "}
-                            {data.reviews === 1 ? "request" : "requests"}
-                          </button>
-                        )}
-                        {data.approvals > 0 && (
-                          <button
-                            onClick={() =>
-                              openDesk(undefined, { type: "approvals" })
-                            }
-                          >
-                            {role === "supervisor" ? "View" : "Decide on"}{" "}
-                            {data.approvals}{" "}
-                            {data.approvals === 1 ? "request" : "requests"}
-                          </button>
-                        )}
-                      </div>
-                    )}
                     {filtered.length ? (
                       filtered.slice(0, limit).map(jobRow)
                     ) : (
                       <p>
-                        {!jobs.length
-                          ? "No open tasks. New requests and checkout cleaning appear here."
-                          : "No tasks match these filters."}{" "}
+                        {tab === "Overview"
+                          ? "No overdue tasks or gaps in coverage."
+                          : !jobs.length
+                            ? "No open tasks. New requests and checkout cleaning appear here."
+                            : "No tasks match these filters."}{" "}
                         {(filter !== "All work" || workSearch) && (
                           <button onClick={() => showQueue("All work")}>
                             Show all work
@@ -1226,17 +1244,9 @@ export function Operations({
                       </button>
                     )}
                   </section>
-                  {tab === "Activity" ? (
+                  {supervisor ? (
                     <section className="op-panel">
                       <h2>Recent messages</h2>
-                      {role === "manager" && (
-                        <button
-                          className="op-more"
-                          onClick={() => setTab("Requests")}
-                        >
-                          All requests <ChevronRight />
-                        </button>
-                      )}
                       <small>
                         Latest six from current stays · Includes resolved
                       </small>
@@ -1340,36 +1350,38 @@ export function Operations({
                     </section>
                   )}
                 </div>
-                <section className="op-panel">
-                  <h2>Recent task transfers</h2>
-                  {data.changes.length ? (
-                    data.changes.map((c, i) => (
-                      <div key={i} className="transfer-row">
-                        <button
-                          className="handoff-room"
-                          onClick={() =>
-                            openDesk(c.room, { type: "detail", room: c.room })
-                          }
-                        >
-                          Room {c.room} <ArrowUpRight />
-                        </button>
-                        <span>
-                          {name(c.previous)} → <b>{name(c.owner)}</b>
-                        </span>
-                        <span data-late={c.reason === "Response overdue"}>
-                          {c.reason === "Response overdue"
-                            ? "No response in time"
-                            : c.reason === "Shift coverage"
-                              ? "Duty changed"
-                              : c.reason}
-                        </span>
-                        <small>{elapsed(c.at, now)} min ago</small>
-                      </div>
-                    ))
-                  ) : (
-                    <p>No recent task transfers.</p>
-                  )}
-                </section>
+                {supervisor && (
+                  <section className="op-panel">
+                    <h2>Recent task transfers</h2>
+                    {data.changes.length ? (
+                      data.changes.map((c, i) => (
+                        <div key={i} className="transfer-row">
+                          <button
+                            className="handoff-room"
+                            onClick={() =>
+                              openDesk(c.room, { type: "detail", room: c.room })
+                            }
+                          >
+                            Room {c.room} <ArrowUpRight />
+                          </button>
+                          <span>
+                            {name(c.previous)} → <b>{name(c.owner)}</b>
+                          </span>
+                          <span data-late={c.reason === "Response overdue"}>
+                            {c.reason === "Response overdue"
+                              ? "No response in time"
+                              : c.reason === "Shift coverage"
+                                ? "Duty changed"
+                                : c.reason}
+                          </span>
+                          <small>{elapsed(c.at, now)} min ago</small>
+                        </div>
+                      ))
+                    ) : (
+                      <p>No recent task transfers.</p>
+                    )}
+                  </section>
+                )}
               </>
             )}
             {tab === "Team" && (
@@ -1420,12 +1432,18 @@ export function Operations({
                   <select
                     aria-label="Filter by duty"
                     className={
-                      rosterFilter === "Follow up" ? "" : "op-shift-filter"
+                      rosterFilter === "Follow up" ||
+                      rosterFilter === "Missed response"
+                        ? ""
+                        : "op-shift-filter"
                     }
                     value={rosterFilter}
                     onChange={(e) => setRosterFilter(e.target.value)}
                   >
                     <option value="">All shifts</option>
+                    <option value="Missed response">
+                      Missed response today ({timedOut})
+                    </option>
                     <option value="Follow up">
                       Overdue or timed out ({people.filter(followUp).length})
                     </option>
@@ -1466,7 +1484,7 @@ export function Operations({
                         {p.name}
                         <ChevronRight />
                       </button>
-                      {duty(p)}
+                      {supervisor ? duty(p) : <small>{p.status}</small>}
                     </div>
                     <div className="staff-work">
                       <small className="op-assignment">

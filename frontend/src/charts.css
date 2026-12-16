@@ -1,6 +1,6 @@
 .shift-charts {
   display: grid;
-  grid-template-columns: 1fr 1.24fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 14px;
   margin-top: 14px;
 }
@@ -136,15 +136,6 @@
       transform: rotate(-120deg);
       opacity: 0;
     }
-  }
-}
-@media (max-width: 1060px) {
-  .shift-charts {
-    grid-template-columns: 1fr 1fr;
-  }
-  .shift-chart.with-ring {
-    grid-column: 1/-1;
-    grid-row: 1;
   }
 }
 @media (max-width: 650px) {

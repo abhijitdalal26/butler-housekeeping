@@ -696,7 +696,7 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
             <ChevronRight />
           </button>
         ))}
-      {pending.map((q) => (
+      {supervisor && pending.map((q) => (
         <button
           key={q.id}
           className="review"
@@ -747,46 +747,52 @@ function Body({ board: b, panel: p, run, open, busy }: Props) {
               {role==="manager" && t.kind==="turnover" && !t.started && !t.priority && (
                 <button className="action" onClick={()=>run("manager/dispatch",{targets:[{room:n,task:t.id,version:r.version}]},"Priority cleaning · Room "+n)}>Prioritize cleaning</button>
               )}
-              <button
-                className="row"
-                onClick={() =>
-                  open({
-                    type: "assign",
-                    room: n,
-                    task: t.id,
-                    version: r.version,
-                  })
-                }
-              >
-                {t.cleaner ? (
-                  <>
-                    <span>Assigned housekeeper</span>
-                    {b.cleaners.find((c) => c.id === t.cleaner)?.name}
-                    <ChevronDown />
-                  </>
-                ) : (
-                  <>
-                    <UserRoundPlus />
-                    Assign housekeeper
-                    <ChevronRight />
-                  </>
-                )}
-              </button>
-              <button
-                className="action filled"
-                onClick={() =>
-                  run(
-                    "tasks/" + t.id + "/complete?version=" + r.version,
-                    undefined,
-                    t.kind === "guest"
-                      ? "Task completed"
-                      : "Room " + n + " is ready",
-                  )
-                }
-              >
-                <Check />
-                {t.kind === "guest" ? "Complete task" : "Mark cleaned"}
-              </button>
+              {supervisor ? (
+                <>
+                  <button
+                    className="row"
+                    onClick={() =>
+                      open({
+                        type: "assign",
+                        room: n,
+                        task: t.id,
+                        version: r.version,
+                      })
+                    }
+                  >
+                    {t.cleaner ? (
+                      <>
+                        <span>Assigned housekeeper</span>
+                        {b.cleaners.find((c) => c.id === t.cleaner)?.name}
+                        <ChevronDown />
+                      </>
+                    ) : (
+                      <>
+                        <UserRoundPlus />
+                        Assign housekeeper
+                        <ChevronRight />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    className="action filled"
+                    onClick={() =>
+                      run(
+                        "tasks/" + t.id + "/complete?version=" + r.version,
+                        undefined,
+                        t.kind === "guest"
+                          ? "Task completed"
+                          : "Room " + n + " is ready",
+                      )
+                    }
+                  >
+                    <Check />
+                    {t.kind === "guest" ? "Complete task" : "Mark cleaned"}
+                  </button>
+                </>
+              ) : (
+                <p>{b.cleaners.find((c) => c.id === t.cleaner)?.name ?? "Unassigned"}</p>
+              )}
             </div>
           ))}
         </>

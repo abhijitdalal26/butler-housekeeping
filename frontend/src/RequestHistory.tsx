@@ -334,16 +334,7 @@ export function RequestList({
                       )}
                     </div>
                     {openDesk &&
-                      (r.states.includes("Needs review") ? (
-                        <button
-                          className="action"
-                          onClick={() =>
-                            openDesk(r.room, { type: "review", id: r.id })
-                          }
-                        >
-                          Review <ChevronRight />
-                        </button>
-                      ) : r.states.includes("Awaiting approval") ? (
+                      (r.states.includes("Awaiting approval") ? (
                         <button
                           className="action"
                           onClick={() =>
