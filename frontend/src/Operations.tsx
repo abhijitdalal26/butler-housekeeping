@@ -3,7 +3,7 @@ import { JobHistory } from "./history";
 import { RequestList } from "./RequestHistory";
 import { Panels } from "./forms";
 import { ShiftChart } from "./ShiftCharts";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BedDouble,
   LayoutDashboard,
@@ -26,7 +26,7 @@ import {
   employeeNumber,
   matchesEmployee,
 } from "./model";
-import { LastUpdated, useSnapshot, useDebouncedSearch } from "./sync";
+import { LastUpdated, useSnapshot } from "./sync";
 import "./operations.css";
 
 type Job = {
@@ -54,6 +54,12 @@ type Person = {
   jobs: Job[];
 };
 type Summary = {
+  directory: {
+    category: string;
+    status: string;
+    arrival: boolean;
+    numbers: number[];
+  }[];
   date: string;
   occupied: Record<string, number>;
   incoming: { id: string; room: number; message: string; at: string }[];
@@ -84,16 +90,6 @@ type Summary = {
     previous: number;
     owner: number | null;
     at: string;
-  }[];
-};
-type Inventory = {
-  total: number;
-  rooms: {
-    number: number;
-    cleaning: boolean;
-    category: string;
-    status: string;
-    arrival: boolean;
   }[];
 };
 function availability(p: Person) {
@@ -200,21 +196,35 @@ export function Operations({
         : "operations"
       : null,
   );
-  const settledRoom = useDebouncedSearch(q);
-  const inventoryPath =
-    active && tab === "Rooms" && settledRoom === q
-      ? "inventory?" +
-        new URLSearchParams({
-          floor: floor || "0",
-          q,
-          status,
-          arrivals: String(arrival),
-          page: String(page),
-        })
-      : null;
-  const inventory = useSnapshot<Inventory>(inventoryPath);
-  const results =
-    inventory.loadedPath === inventoryPath ? inventory.data : undefined;
+  const results = useMemo(() => {
+    if (!data || tab !== "Rooms") return;
+    const cleaning = new Set(
+      data.jobs.filter((j) => j.turnover && j.started).map((j) => j.room),
+    );
+    const matches = data.directory
+      .filter(
+        (group) =>
+          (!status || group.status === status) && (!arrival || group.arrival),
+      )
+      .flatMap(({ numbers, ...group }) =>
+        numbers
+          .filter(
+            (number) =>
+              (!floor || Math.floor(number / 100) === Number(floor)) &&
+              String(number).includes(q.trim()),
+          )
+          .map((number) => ({
+            ...group,
+            number,
+            cleaning: cleaning.has(number),
+          })),
+      )
+      .sort((a, b) => a.number - b.number);
+    return {
+      total: matches.length,
+      rooms: matches.slice(page * 20, (page + 1) * 20),
+    };
+  }, [data, tab, status, arrival, floor, q, page]);
   useEffect(() => {
     if (
       !active ||
@@ -708,13 +718,12 @@ export function Operations({
             {confirmation}
           </div>
         )}
-        {(failure || error || (inventory.failure && tab === "Rooms")) && (
+        {(failure || error) && (
           <p role="alert">
-            {error || failure || inventory.failure}{" "}
+            {error || failure}{" "}
             <button
               onClick={() => {
                 refresh();
-                inventory.refresh();
               }}
             >
               Retry
@@ -1286,9 +1295,11 @@ export function Operations({
                   <input
                     aria-label="Room number"
                     placeholder="Find room number"
+                    inputMode="numeric"
+                    maxLength={4}
                     value={q}
                     onChange={(e) => {
-                      setQ(e.target.value);
+                      setQ(e.target.value.replace(/[^0-9]/g, ""));
                       setPage(0);
                     }}
                   />
@@ -1337,9 +1348,7 @@ export function Operations({
                 {(floor || status || q || arrival) && (
                   <button onClick={resetRooms}>Clear filters</button>
                 )}
-                {!results && !inventory.failure && (
-                  <p role="status">Finding rooms…</p>
-                )}
+                {!results && <p role="status">Finding rooms…</p>}
                 {results?.total === 0 && <p>No rooms match. </p>}
                 {results?.rooms.map((r) => (
                   <button

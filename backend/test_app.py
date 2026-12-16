@@ -1378,3 +1378,11 @@ def test_manager_inbox_pages_and_filters(client):
     assert not records(source="Staff")["requests"]
     assert not records(q="_")["requests"]
     assert client.get(url,params={"page":-1}).status_code == 422
+
+
+def test_directory_matches_inventory(client):
+    data = client.get("/api/operations").json()
+    rooms = {n:(group["status"],group["category"],group["arrival"]) for group in data["directory"] for n in group["numbers"]}
+    inventory = client.get("/api/inventory").json()["rooms"]
+    assert rooms == {r["number"]:(r["status"],r["category"],r["arrival"]) for r in inventory}
+    assert not client.get("/api/operations", headers=identity(client,"cleaner?cleaner=1")).json()["directory"]

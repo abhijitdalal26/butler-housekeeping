@@ -1422,7 +1422,7 @@ def operations(
     with Session(db.engine.execution_options(isolation_level="REPEATABLE READ")) as s:
         today = now().date()
         rooms = s.execute(
-            select(Room.number, Room.status, Room.arrival, Room.version)
+            select(Room.number, Room.status, Room.arrival, Room.version, Room.category)
         ).all()
         people = s.execute(select(Cleaner, dispatch.Duty).join(dispatch.Duty)).all()
         team = {
@@ -1555,7 +1555,13 @@ def operations(
         by_floor = {}
         statuses = {"dirty": 0, "ready": 0, "occupied": 0}
         occupied = {}
-        for number, status, arrival, version in rooms:
+        # Group common labels once so room search needs no additional network call.
+        directory = {}
+        for number, status, arrival, version, category in rooms:
+            if user.role != "cleaner":
+                directory.setdefault((category, status, arrival == today), []).append(
+                    number
+                )
             if status == "occupied" and user.role in ("manager", "reception"):
                 occupied[number] = version
             floor = number // 100
@@ -1599,6 +1605,15 @@ def operations(
             "readiness": [by_floor[f] for f in floors],
             "statuses": statuses,
             "occupied": occupied,
+            "directory": [
+                {
+                    "category": category,
+                    "status": status,
+                    "arrival": arrival,
+                    "numbers": numbers,
+                }
+                for (category, status, arrival), numbers in directory.items()
+            ],
             "total": len(rooms),
             "floors": floors,
             "arrivals": sum(row["waiting"] for row in by_floor.values()),
