@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowLeft, Download, Printer } from "lucide-react";
 import "./explanation.css";
-import { DiagramTour } from "./DiagramTour";
+import { InteractiveGuide } from "./InteractiveGuide";
 
 type StepProps = {
   x: number;
@@ -237,9 +237,9 @@ function StayFlow() {
         After check-in a guest requests towels. FastAPI verifies the stay.
         Standard services use rules. Other requests can use AI, guest
         clarification or staff review. PostgreSQL stores the task. Butler
-        assigns on-duty staff by workload and floor. Inactivity or a delay triggers
-        a search for cover. The guest sees completion. Checkout triggers
-        cleaning before the room becomes ready again.
+        assigns on-duty staff by workload and floor. Inactivity or a delay
+        triggers a search for cover. The guest sees completion. Checkout
+        triggers cleaning before the room becomes ready again.
       </desc>
       <defs>
         <marker
@@ -592,17 +592,20 @@ function PortraitArchitecture() {
 
 export default function Explanation() {
   return (
-    <main className="butler-chart">
+    <main className="butler-chart" id="charts">
       <header>
         <a href="/">
           <ArrowLeft />
           Dashboard
         </a>
         <nav aria-label="Flowchart actions">
-          <DiagramTour />
           <a href="#system" className="jump-system">
             <ArrowDown />
             Architecture
+          </a>
+          <a href="#overview">Interactive guide</a>
+          <a className="api-jump" href="#api-sql">
+            API &amp; SQL
           </a>
           <button onClick={() => window.print()}>
             <Printer />
@@ -643,6 +646,7 @@ export default function Explanation() {
           <PortraitArchitecture />
         </div>
       </section>
+      <InteractiveGuide />
     </main>
   );
 }

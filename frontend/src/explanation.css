@@ -36,7 +36,7 @@ body:has(.butler-chart) {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.butler-chart section {
+.butler-chart > section {
   position: relative;
   height: calc(100dvh - 60px);
 }
@@ -70,7 +70,7 @@ body:has(.butler-chart) {
 
 .butler-chart header,
 .butler-chart nav,
-.butler-chart section {
+.butler-chart > section {
   background: white;
   padding: 0;
   border-radius: 0;
@@ -93,7 +93,7 @@ body:has(.butler-chart) {
   font-size: clamp(24px, 2.7vw, 42px);
 }
 @media screen and (max-width: 850px) {
-  .butler-chart section,
+  .butler-chart > section,
   .butler-chart #system {
     height: auto;
   }
@@ -120,141 +120,12 @@ body:has(.butler-chart) {
   .butler-chart nav {
     gap: 12px;
   }
-  .butler-chart nav > button:not(.tour-trigger) {
+  .butler-chart nav button {
     display: none;
   }
   .butler-chart header :is(a, button) {
     font-size: 13px;
     gap: 4px;
-  }
-}
-@media screen {
-  .butler-chart header {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: white;
-  }
-  .butler-chart #system {
-    margin-top: clamp(52px, 8vh, 96px);
-    scroll-margin-top: 54px;
-  }
-  .butler-chart header .tour-trigger {
-    display: flex;
-    background: #111;
-    color: white;
-    border-radius: 24px;
-    padding: 0 15px;
-    gap: 6px;
-  }
-  .butler-chart header .tour-trigger svg {
-    width: 14px;
-  }
-  .diagram-tour {
-    width: min(95vw, calc((100dvh - 146px) * 1.77778), 1440px);
-    border-radius: 14px;
-    max-height: 96dvh;
-    max-width: 96vw;
-    margin: auto;
-    background: white;
-    color: #111;
-  }
-  .diagram-tour::backdrop {
-    background: #000b;
-  }
-  .diagram-tour video {
-    display: block;
-    width: 100%;
-    aspect-ratio: 16/9;
-    background: #111;
-  }
-  .tour-title,
-  .tour-chapters {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 16px;
-  }
-  .tour-title strong {
-    margin-right: auto;
-    font-size: 17px;
-  }
-  .tour-title a {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    text-decoration: none;
-    color: inherit;
-    font-weight: 600;
-  }
-  .tour-title button,
-  .tour-chapters button {
-    min-height: 40px;
-    padding: 0 10px;
-    border-radius: 8px;
-  }
-  .tour-chapters {
-    justify-content: center;
-  }
-  .tour-chapters button[aria-current],
-  .tour-title button:hover,
-  .tour-chapters button:hover {
-    background: #eee;
-  }
-  .tour-chapters button[aria-current]::before {
-    content: "";
-    background: #111;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-  }
-}
-@media screen and (min-width: 851px) {
-  .butler-chart #system {
-    height: calc(100dvh - 66px);
-  }
-}
-@media screen and (prefers-reduced-motion: no-preference) {
-  html:has(.butler-chart) {
-    scroll-behavior: smooth;
-  }
-}
-@media screen and (max-width: 650px) {
-  .butler-chart header .tour-trigger span,
-  .butler-chart nav > button:not(.tour-trigger),
-  .butler-chart header a svg {
-    display: none;
-  }
-  .butler-chart header .tour-trigger {
-    padding: 0 9px;
-  }
-  .butler-chart nav {
-    gap: 10px;
-  }
-  .tour-title,
-  .tour-chapters {
-    gap: 4px;
-    padding: 4px;
-  }
-  .tour-title strong {
-    font-size: 15px;
-    padding-left: 5px;
-  }
-  .tour-chapters button {
-    font-size: 12px;
-    padding: 0 5px;
-  }
-  .tour-chapters button[aria-current]::before {
-    display: none;
-  }
-}
-@media screen and (max-height: 470px) {
-  .diagram-tour {
-    width: min(94vw, calc((100dvh - 112px) * 1.77778));
-  }
-  .tour-title,
-  .tour-chapters {
-    padding: 1px;
   }
 }
 @page {
@@ -268,7 +139,7 @@ body:has(.butler-chart) {
     max-width: none;
     print-color-adjust: exact;
   }
-  .butler-chart section,
+  .butler-chart > section,
   .butler-chart #system {
     height: 191mm;
     border: 0;
@@ -285,5 +156,51 @@ body:has(.butler-chart) {
   }
   .flow-heading p {
     font-size: 14px;
+  }
+}
+
+@media screen {
+  .butler-chart header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: white;
+  }
+  .butler-chart #system {
+    margin: clamp(52px, 8vh, 96px) 0;
+    scroll-margin-top: 54px;
+  }
+}
+@media screen and (min-width: 851px) {
+  .butler-chart #system {
+    height: calc(100dvh - 66px);
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:has(.butler-chart) {
+    scroll-behavior: smooth;
+  }
+}
+@media screen and (max-width: 760px) {
+  .butler-chart header .api-jump,
+  .butler-chart header a svg,
+  .butler-chart nav button {
+    display: none;
+  }
+  .butler-chart nav {
+    gap: 10px;
+  }
+  .butler-chart header a {
+    font-size: 13px;
+  }
+}
+@media screen and (max-width: 450px) {
+  .butler-chart header {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 10px;
+  }
+  .butler-chart header a {
+    font-size: 12px;
   }
 }
