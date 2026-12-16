@@ -13,7 +13,8 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Qu
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
-from sqlalchemy import String, func, select, text
+from sqlalchemy import String, func, or_, select, text
+from sqlalchemy import case as sql_case
 from sqlalchemy.orm import Session, contains_eager, joinedload, raiseload
 
 from . import ai, db, dispatch, manager
@@ -201,15 +202,17 @@ def guest(x_stay: Annotated[UUID, Header()]):
             )
         )
         work = {
-            source: (total, done, started, finished)
-            for source, total, done, started, finished in s.execute(
+            source: (total, done, started, finished, due)
+            for source, total, done, started, finished, due in s.execute(
                 select(
                     Task.source,
                     func.count(Task.id),
                     func.count(Task.closed),
                     func.count(db.WorkStarted.task),
                     func.max(Task.closed),
+                    func.min(dispatch.Ticket.due).filter(Task.closed.is_(None)),
                 )
+                .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
                 .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
                 .join(Request, Task.source == Request.id)
                 .where(Request.stay == r.stay)
@@ -223,7 +226,9 @@ def guest(x_stay: Annotated[UUID, Header()]):
             .where(Request.stay == r.stay)
             .order_by(Request.created.desc())
         ):
-            total, done, started, finished = work.get(req.id, (0, 0, 0, None))
+            total, done, started, finished, due = work.get(
+                req.id, (0, 0, 0, None, None)
+            )
             states = []
             if total:
                 states.append(
@@ -272,6 +277,10 @@ def guest(x_stay: Annotated[UUID, Header()]):
                     "canReply": req.status == "waiting",
                     "status": " · ".join(states),
                     "createdAt": req.created.timestamp(),
+                    "targetTime": due.astimezone(db.zone).strftime("%H:%M")
+                    if due
+                    else None,
+                    "dueAt": due.timestamp() if due else None,
                     "completedAt": finished.timestamp()
                     if total and done == total
                     else None,
@@ -757,19 +766,29 @@ def job_history(
     user: Annotated[db.Workspace, allow("cleaner", "supervisor")],
     day: date | None = None,
     cleaner: int | None = None,
+    days: Annotated[int, Query(ge=1, le=7)] = 1,
 ):
     if user.role == "cleaner":
         if cleaner is not None and cleaner != user.cleaner:
             raise HTTPException(403, "Only your own history is available.")
         cleaner = user.cleaner
     day = day or now().date()
-    start = datetime.combine(day, time.min, tzinfo=db.zone)
+    start = datetime.combine(day - timedelta(days=days - 1), time.min, tzinfo=db.zone)
     query = (
-        select(Task, db.JobCompletion.role, db.WorkStarted.at, Cleaner.name)
+        select(
+            Task,
+            db.JobCompletion.role,
+            db.WorkStarted.at,
+            Cleaner.name,
+            Request.created,
+            dispatch.Ticket.opened,
+        )
+        .outerjoin(Request, Request.id == Task.source)
+        .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
         .join(db.JobCompletion, db.JobCompletion.task == Task.id)
         .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
         .outerjoin(Cleaner, Cleaner.id == Task.cleaner)
-        .where(Task.closed >= start, Task.closed < start + timedelta(days=1))
+        .where(Task.closed >= start, Task.closed < start + timedelta(days=days))
         .order_by(Task.closed.desc(), Task.id.desc())
     )
     if cleaner is not None:
@@ -789,11 +808,17 @@ def job_history(
                     if began
                     else None,
                     "finished": task.closed.astimezone(db.zone).strftime("%H:%M"),
+                    "date": task.closed.astimezone(db.zone).date(),
+                    "waitSeconds": max(
+                        0, int((task.closed - (received or opened)).total_seconds())
+                    )
+                    if received or opened
+                    else None,
                     "seconds": int((task.closed - began).total_seconds())
                     if began
                     else None,
                 }
-                for task, role, began, name in s.execute(query)
+                for task, role, began, name, received, opened in s.execute(query)
             ],
         }
 
@@ -1151,13 +1176,19 @@ def request_records(
     source: RequestSource = "",
     q: str = "",
     page: int | None = None,
+    bucket: str = "",
+    counts: dict | None = None,
 ):
     # One row per message, even when it generated several tasks.
     work = (
         select(
-            Task.source, func.bool_or(db.WorkStarted.task.is_not(None)).label("started")
+            Task.source,
+            func.bool_or(db.WorkStarted.task.is_not(None)).label("started"),
+            func.min(dispatch.Ticket.due).label("due"),
+            func.count().label("total"),
         )
-        .outerjoin(db.WorkStarted)
+        .outerjoin(db.WorkStarted, db.WorkStarted.task == Task.id)
+        .outerjoin(dispatch.Ticket, dispatch.Ticket.task == Task.id)
         .where(Task.closed.is_(None), Task.source.is_not(None))
         .group_by(Task.source)
         .subquery()
@@ -1182,8 +1213,25 @@ def request_records(
         "Staff": receipt.is_(None) & logged.is_not(None),
         "Demo": receipt.is_(None) & logged.is_(None),
     }
+    category = sql_case(
+        (work.c.due <= now(), "late"),
+        (or_(states["Needs review"], states["Awaiting approval"]), "review"),
+        (work.c.started.is_not(None), "work"),
+        (or_(states["Awaiting guest"], states["Processing"]), "waiting"),
+        else_="closed",
+    )
     stmt = (
-        select(Request, Room.stay, receipt, logged, db.Escalation, *states.values())
+        select(
+            Request,
+            Room.stay,
+            receipt,
+            logged,
+            db.Escalation,
+            category,
+            work.c.due,
+            work.c.total,
+            *states.values(),
+        )
         .join(Room, Room.number == Request.room)
         .outerjoin(db.Clarification, db.Clarification.source == Request.id)
         .options(contains_eager(Request.clarification))
@@ -1197,8 +1245,6 @@ def request_records(
     if source:
         stmt = stmt.where(sources[source])
     if status in ("Unresolved", "Resolved"):
-        from sqlalchemy import or_
-
         pending = or_(*states.values())
         stmt = stmt.where(pending if status == "Unresolved" else ~pending)
     elif status:
@@ -1208,8 +1254,6 @@ def request_records(
             Request.message.icontains(q.strip(), autoescape=True)
             | db.Clarification.reply.icontains(q.strip(), autoescape=True)
         )
-    if page is not None:
-        stmt = stmt.offset(page * 20).limit(21)
     if room is not None:
         stmt = stmt.where(Request.room == room)
     if day:
@@ -1218,7 +1262,43 @@ def request_records(
             Request.created >= start, Request.created < start + timedelta(days=1)
         )
     with Session(db.engine) as s:
-        for req, stay, guest, submission, case, *flags in s.execute(stmt):
+        if counts is not None:
+            grouped = (
+                stmt.order_by(None)
+                .with_only_columns(category.label("bucket"), maintain_column_froms=True)
+                .subquery()
+            )
+            counts.update(
+                dict(
+                    s.execute(
+                        select(grouped.c.bucket, func.count()).group_by(
+                            grouped.c.bucket
+                        )
+                    ).all()
+                )
+            )
+        if bucket:
+            if bucket == "open":
+                stmt = stmt.where(category != "closed")
+            elif bucket != "all":
+                stmt = stmt.where(category == bucket)
+            stmt = stmt.order_by(None).order_by(
+                sql_case(
+                    (category == "late", 0),
+                    (category == "review", 1),
+                    (category == "work", 2),
+                    (category == "waiting", 3),
+                    else_=4,
+                ),
+                work.c.due.asc().nulls_last(),
+                Request.created.desc(),
+                Request.id,
+            )
+        if page is not None:
+            stmt = stmt.offset(page * 20).limit(21)
+        for req, stay, guest, submission, case, group, due, total, *flags in s.execute(
+            stmt
+        ):
             labels = [name for name, match in zip(states, flags, strict=True) if match]
             yield {
                 "id": req.id,
@@ -1228,6 +1308,10 @@ def request_records(
                 "question": req.clarification.question if req.clarification else None,
                 "reply": req.clarification.reply if req.clarification else None,
                 "received": req.created.astimezone(db.zone).strftime("%Y-%m-%d %H:%M"),
+                "receivedAt": req.created.timestamp(),
+                "dueAt": due.timestamp() if due else None,
+                "openTasks": total or 0,
+                "bucket": group,
                 "source": "Guest link" if guest else "Staff" if submission else "Demo",
                 "states": labels or ["Resolved"],
                 "outcome": f"{case.decision} - {case.outcome}"
@@ -1244,11 +1328,29 @@ def request_history(
     status: RequestState = "",
     source: RequestSource = "",
     q: Annotated[str, Query(max_length=100)] = "",
+    bucket: Literal[
+        "", "all", "open", "review", "late", "work", "waiting", "closed"
+    ] = "",
 ):
+    counts = {}
     rows = list(
-        request_records(room, day, status=status, source=source, q=q, page=page)
+        request_records(
+            room,
+            day,
+            status=status,
+            source=source,
+            q=q,
+            page=page,
+            bucket=bucket,
+            counts=counts if bucket else None,
+        )
     )
-    return {"requests": rows[:20], "hasMore": len(rows) > 20, "timezone": str(db.zone)}
+    return {
+        "requests": rows[:20],
+        "hasMore": len(rows) > 20,
+        "timezone": str(db.zone),
+        "counts": counts,
+    }
 
 
 class CleaningTarget(BaseModel, extra="forbid", strict=True):
@@ -1454,7 +1556,9 @@ def operations(
                 db.WorkStarted.at,
                 Room.version,
                 db.CleaningPriority.task,
+                Request.created,
             )
+            .outerjoin(Request, Request.id == Task.source)
             .options(raiseload(Task.origin))
             .outerjoin(db.CleaningPriority, db.CleaningPriority.task == Task.id)
             .join(Room, Room.number == Task.room)
@@ -1480,7 +1584,7 @@ def operations(
                 )
             ):
                 instructions.setdefault(number, []).append(description)
-        for task, clock, started, version, priority in s.execute(work):
+        for task, clock, started, version, priority, received in s.execute(work):
             job = {
                 "id": task.id,
                 "room": task.room,
@@ -1497,7 +1601,7 @@ def operations(
                 "respondBy": clock.offered + dispatch.response_window()
                 if clock and task.cleaner and not (clock.acknowledged or started)
                 else None,
-                "opened": clock.opened if clock else None,
+                "opened": received or (clock.opened if clock else None),
                 "due": clock.due if clock else None,
                 "ack": bool(clock and clock.acknowledged),
             }
@@ -1527,6 +1631,7 @@ def operations(
             ]
         )
         completed = []
+        completed_today = 0
         incoming = []
         if activity and user.role in ("manager", "supervisor"):
             incoming = [
@@ -1540,6 +1645,14 @@ def operations(
                 )
             ]
             midnight = datetime.combine(today, time.min, tzinfo=db.zone)
+            completed_today = s.scalar(
+                select(func.count())
+                .select_from(Task)
+                .join(db.JobCompletion)
+                .where(
+                    Task.closed >= midnight, Task.closed < midnight + timedelta(days=1)
+                )
+            )
             completed = [
                 {
                     "id": t.id,
@@ -1622,6 +1735,8 @@ def operations(
             if user.role in ("manager", "supervisor")
             else 0,
             "completed": completed,
+            "completedToday": completed_today,
+            "timezone": str(db.zone),
             "date": today,
             "incoming": incoming,
             "readiness": [by_floor[f] for f in floors],

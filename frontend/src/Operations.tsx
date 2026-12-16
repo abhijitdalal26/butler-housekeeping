@@ -1,3 +1,4 @@
+import { Practice } from "./Practice";
 import { ManagerChat } from "./ManagerChat";
 import { JobHistory } from "./history";
 import { RequestList } from "./RequestHistory";
@@ -71,6 +72,8 @@ type Summary = {
   date: string;
   occupied: Record<string, number>;
   incoming: { id: string; room: number; message: string; at: string }[];
+  completedToday: number;
+  timezone: string;
   completed: {
     id: number;
     room: number;
@@ -140,6 +143,8 @@ const workFilters = [
   "Queued",
   "In progress",
   "Overdue",
+  "Next 15 min",
+  "Later",
   "Need coverage",
 ];
 const shifts = ["On duty", "On break", "Off duty", "Absent"];
@@ -177,6 +182,7 @@ export function Operations({
     );
   }
   const [tab, selectTab] = useState(currentTab);
+  const [archive, setArchive] = useState(false);
   const [revision, bumpRevision] = useState(0);
   function setTab(next: string) {
     if (next === tab) return;
@@ -185,6 +191,7 @@ export function Operations({
       "",
       location.pathname + "?tab=" + next.toLowerCase(),
     );
+    setArchive(false);
     selectTab(next);
     setAssign(undefined);
     window.scrollTo(0, 0);
@@ -437,17 +444,18 @@ export function Operations({
         <div className={"op-time " + (late(j) ? "late" : "")}>
           <span>
             <Clock3 />
-            {elapsed(j.opened, now)}m{" "}
+            {j.turnover ? "Open" : "Guest waiting"} {elapsed(j.opened, now)}m{" "}
             {String(
               Math.max(0, Math.floor((now - Date.parse(j.opened)) / 1000)) % 60,
             ).padStart(2, "0")}
-            s open ·{" "}
+            s ·{" "}
             {late(j)
               ? elapsed(j.due, now)
                 ? elapsed(j.due, now) + "m overdue"
                 : "Just overdue"
               : "due " +
                 new Date(j.due).toLocaleTimeString([], {
+                  timeZone: data?.timezone,
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
@@ -588,6 +596,10 @@ export function Operations({
       filter === "All work" ||
       filter === stage(j) ||
       (filter === "Overdue" && late(j)) ||
+      (filter === "Next 15 min" &&
+        !late(j) &&
+        Date.parse(j.due) <= now + 900000) ||
+      (filter === "Later" && Date.parse(j.due) > now + 900000) ||
       (filter === "Need coverage" && needsHelp(j)) ||
       (filter === "Guest requests" && !j.turnover) ||
       filter === j.workType;
@@ -690,10 +702,21 @@ export function Operations({
             <h1>
               {personal
                 ? (people[0]?.name ?? "My shift")
-                : "Today’s operations"}
+                : tab === "Overview"
+                  ? "Today’s operations"
+                  : ((
+                      {
+                        Activity: "Task activity",
+                        Requests: "Request inbox",
+                        Reports: "Completion reports",
+                        Team: "Housekeeping team",
+                        Rooms: "Rooms & arrivals",
+                      } as Record<string, string>
+                    )[tab] ?? tab)}
             </h1>
           </div>
           <div className="op-tools">
+            {role === "manager" && tab === "Overview" && <Practice />}
             {tab !== "Requests" && <LastUpdated at={updated} />}
             {(role === "manager" || reception) && (
               <button
@@ -844,7 +867,7 @@ export function Operations({
         )}
         {tab === "Requests" && role === "manager" && (
           <RequestList
-            today={data?.date}
+            archive={archive}
             active={active}
             revision={revision}
             openDesk={openDesk}
@@ -861,7 +884,10 @@ export function Operations({
                   {role === "manager" && (
                     <button
                       className="op-more"
-                      onClick={() => setTab("Requests")}
+                      onClick={() => {
+                        setTab("Requests");
+                        setArchive(true);
+                      }}
                     >
                       Guest request history <ChevronRight />
                     </button>
@@ -1006,6 +1032,43 @@ export function Operations({
                     Show all <ChevronRight />
                   </button>
                 </div>
+                <div className="due-strip">
+                  {[
+                    ["Overdue", overdueCount],
+                    [
+                      "Next 15 min",
+                      jobs.filter(
+                        (j) => !late(j) && Date.parse(j.due) <= now + 900000,
+                      ).length,
+                    ],
+                    [
+                      "Later",
+                      jobs.filter((j) => Date.parse(j.due) > now + 900000)
+                        .length,
+                    ],
+                    ["Completed today", data.completedToday],
+                  ].map(([label, count]) => (
+                    <button
+                      key={label}
+                      aria-pressed={filter === label}
+                      onClick={() =>
+                        label === "Completed today"
+                          ? setTab("Reports")
+                          : showQueue(
+                              filter === label ? "All work" : String(label),
+                            )
+                      }
+                    >
+                      <strong>{count}</strong>
+                      {label === "Later"
+                        ? "Due later"
+                        : label === "Next 15 min"
+                          ? "Due in 15 min"
+                          : label}
+                      <ChevronRight />
+                    </button>
+                  ))}
+                </div>
                 <div className="work-types">
                   {workTypes.map((type) => {
                     const group = jobs.filter((j) => j.workType === type);
@@ -1126,7 +1189,9 @@ export function Operations({
                       filtered.slice(0, limit).map(jobRow)
                     ) : (
                       <p>
-                        No tasks in this view.{" "}
+                        {!jobs.length
+                          ? "No open tasks. New requests and checkout cleaning appear here."
+                          : "No tasks match these filters."}{" "}
                         {(filter !== "All work" || workSearch) && (
                           <button onClick={() => showQueue("All work")}>
                             Show all work
@@ -1145,7 +1210,7 @@ export function Operations({
                   </section>
                   {tab === "Activity" ? (
                     <section className="op-panel">
-                      <h2>Latest requests</h2>
+                      <h2>Recent messages</h2>
                       {role === "manager" && (
                         <button
                           className="op-more"
@@ -1154,7 +1219,9 @@ export function Operations({
                           All requests <ChevronRight />
                         </button>
                       )}
-                      <small>Current stays · latest six</small>
+                      <small>
+                        Latest six from current stays · Includes resolved
+                      </small>
                       {!data.incoming.length && <p>No recent requests.</p>}
                       {data.incoming.map((c) => (
                         <div key={c.id} className="op-person">
@@ -1167,6 +1234,7 @@ export function Operations({
                           </button>
                           <small style={{ overflowWrap: "anywhere" }}>
                             {new Date(c.at).toLocaleTimeString([], {
+                              timeZone: data?.timezone,
                               hour: "2-digit",
                               minute: "2-digit",
                             })}{" "}
@@ -1175,7 +1243,16 @@ export function Operations({
                         </div>
                       ))}
                       <h2 style={{ marginTop: 24 }}>Completed today</h2>
-                      <small>Latest 12 completions</small>
+                      <button
+                        className="op-more"
+                        onClick={() => setTab("Reports")}
+                      >
+                        {data.completedToday} completed · View report{" "}
+                        <ChevronRight />
+                      </button>
+                      {data.completedToday > 12 && (
+                        <small>Latest 12 shown</small>
+                      )}
                       {!data.completed.length && <p>No completed tasks yet.</p>}
                       {data.completed.map((c) => (
                         <div key={c.id} className="op-person">
@@ -1189,6 +1266,7 @@ export function Operations({
                           <small>
                             {c.label} · {c.by} ·{" "}
                             {new Date(c.at).toLocaleTimeString([], {
+                              timeZone: data?.timezone,
                               hour: "2-digit",
                               minute: "2-digit",
                             })}

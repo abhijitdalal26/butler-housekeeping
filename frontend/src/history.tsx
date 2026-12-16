@@ -14,6 +14,8 @@ type History = {
     completedBy: string;
     started: string | null;
     finished: string;
+    date: string;
+    waitSeconds: number | null;
     seconds: number | null;
   }[];
 };
@@ -77,18 +79,34 @@ export function JobHistory({
 }: {
   board: Pick<Board, "date" | "cleaners">;
 }) {
+  const [week, setWeek] = useState(false);
   const [date, setDate] = useState("");
   const [cleaner, setCleaner] = useState("");
   const day = date || board.date;
-  const path = "history?day=" + day + (cleaner ? "&cleaner=" + cleaner : "");
+  const days = Array.from({ length: 7 }, (_, i) =>
+    new Date(Date.parse(day) - (6 - i) * 86400000).toISOString().slice(0, 10),
+  );
+  const path =
+    "history?day=" +
+    day +
+    (week ? "&days=7" : "") +
+    (cleaner ? "&cleaner=" + cleaner : "");
   const snapshot = useSnapshot<History>(path);
   const data = snapshot.loadedPath === path ? snapshot.data : undefined;
   const failed = snapshot.failure;
   return (
     <div className="job-history">
+      <div className="due-strip report-range">
+        <button aria-pressed={!week} onClick={() => setWeek(false)}>
+          Day
+        </button>
+        <button aria-pressed={week} onClick={() => setWeek(true)}>
+          7 days
+        </button>
+      </div>
       <div className="job-filters">
         <label>
-          Completion date
+          {week ? "Week ending" : "Completion date"}
           <input
             type="date"
             max={board.date}
@@ -113,7 +131,13 @@ export function JobHistory({
           </label>
         )}
         {date && (
-          <button className="action" onClick={() => setDate("")}>
+          <button
+            className="action"
+            onClick={() => {
+              setDate("");
+              setWeek(false);
+            }}
+          >
             Today
           </button>
         )}
@@ -130,9 +154,45 @@ export function JobHistory({
       {data && (
         <>
           <p role="status">
-            {data.jobs.length} completed · {data.timezone}
+            {data.jobs.length} completed · {week ? days[0] + " to " : ""}
+            {day} · {data.timezone}
           </p>
-          {data.jobs.length > 0 && <CompletionChart jobs={data.jobs} />}
+          {week ? (
+            <div className="week-bars">
+              {days.map((d) => {
+                const count = data.jobs.filter((j) => j.date === d).length;
+                return (
+                  <button
+                    key={d}
+                    onClick={() => {
+                      setDate(d);
+                      setWeek(false);
+                    }}
+                  >
+                    <strong>{count}</strong>
+                    <i
+                      style={{
+                        height:
+                          Math.max(
+                            2,
+                            (70 * count) / Math.max(1, data.jobs.length),
+                          ) + "px",
+                      }}
+                    />
+                    <span>
+                      {new Date(d).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        timeZone: "UTC",
+                      })}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            data.jobs.length > 0 && <CompletionChart jobs={data.jobs} />
+          )}
           {!data.jobs.length && <p>No completed jobs for this selection.</p>}
           {data.jobs.map((job) => (
             <article className="job-record" key={job.id}>
@@ -140,12 +200,20 @@ export function JobHistory({
                 Room {job.room} · {job.description}
               </strong>
               <TaskBadges origin={job.origin} />
+              {job.waitSeconds !== null && (
+                <span>
+                  From request or checkout to finish ·{" "}
+                  {duration(job.waitSeconds)}
+                </span>
+              )}
               <span>
                 {job.started
                   ? "Started " + job.started
                   : "Start time unavailable"}{" "}
-                · Finished {job.finished}
-                {job.seconds !== null && " · " + duration(job.seconds)}
+                · Finished {week ? job.date + " " : ""}
+                {job.finished}
+                {job.seconds !== null &&
+                  " · Work time " + duration(job.seconds)}
               </span>
               <span>
                 {role !== "cleaner" &&

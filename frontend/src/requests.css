@@ -1,6 +1,6 @@
 .requests .job-filters {
   display: grid;
-  grid-template-columns: 1.5fr 0.8fr 1fr 1fr 1fr auto;
+  grid-template-columns: 1.5fr 0.8fr 1fr 1fr auto;
   align-items: end;
 }
 .requests .job-filters label {
@@ -218,5 +218,311 @@
   }
   .requests .last-updated {
     margin: 0;
+  }
+}
+
+.inbox-index,
+.request-cards,
+.due-strip,
+.week-bars {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.inbox-index {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.requests [data-group] {
+  --t: #36629c;
+  --bg: #edf4fd;
+}
+.requests [data-group="late"] {
+  --t: #ac3619;
+  --bg: #fff1eb;
+}
+.requests [data-group="review"] {
+  --t: #975018;
+  --bg: #fff4dd;
+}
+.requests [data-group="waiting"] {
+  --t: #765398;
+  --bg: #f6effb;
+}
+.requests [data-group="closed"],
+.requests [data-group="open"] {
+  --t: #1c694e;
+  --bg: #e6f5ec;
+}
+.inbox-index button {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  gap: 6px 10px;
+  color: var(--t);
+}
+.inbox-index button[aria-pressed="true"],
+.inbox-index button:hover {
+  background: var(--bg);
+  border-color: var(--t);
+}
+.inbox-index button strong {
+  font: 600 26px var(--serif);
+}
+.inbox-index button span {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.request-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.ops .request-cards .job-record {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  border-top: 3px solid var(--t);
+}
+.request-cards .job-record .request-meta,
+.request-cards .job-record .request-next,
+.inbox-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.request-meta strong {
+  font-size: 16px;
+}
+.state-pill {
+  color: var(--t);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-weight: 650;
+  font-size: 12px;
+}
+.request-copy {
+  font-size: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.request-cards summary {
+  cursor: pointer;
+  color: #386354;
+}
+.request-cards .request-next {
+  border-top: 1px solid var(--line);
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--t);
+  font-weight: 600;
+  font-size: 13px;
+}
+.request-cards .request-next small {
+  font-size: 12px;
+}
+.request-cards [data-group="review"] .action {
+  background: var(--ink);
+  color: white;
+}
+.inbox-empty {
+  justify-content: center;
+  padding: 24px 0;
+}
+.due-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.due-strip button,
+.ops .practice-launch {
+  gap: 8px;
+  padding: 10px 12px;
+  background: #eef4ef;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.due-strip strong {
+  font-size: 19px;
+}
+.due-strip button svg {
+  margin-left: auto;
+}
+.due-strip button[aria-pressed="true"],
+.due-strip button:hover,
+.ops .practice-launch:hover {
+  background: #184537;
+  color: white;
+}
+.due-strip.report-range {
+  display: flex;
+  margin-bottom: 8px;
+}
+.week-bars {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-radius: 14px;
+  background: #eef5f0;
+  padding: 14px 8px;
+}
+.week-bars button {
+  flex-direction: column;
+  justify-content: end;
+  font-size: 12px;
+  gap: 5px;
+}
+.week-bars i {
+  background: #288161;
+  width: 64%;
+  min-height: 3px;
+  border-radius: 5px;
+}
+.week-bars button:hover {
+  background: #d6e8df;
+}
+.ops dialog.practice {
+  padding: 24px;
+  width: min(480px, 94vw);
+  color: var(--ink);
+  border: 0;
+  border-radius: 18px;
+}
+.practice h2 {
+  margin: 22px 0;
+}
+.practice progress {
+  width: 100%;
+  accent-color: #217357;
+  margin: 10px 0;
+}
+.practice-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.practice p {
+  min-height: 60px;
+  line-height: 1.5;
+}
+.practice .primary {
+  padding: 12px 16px;
+}
+@media (max-width: 1100px) {
+  .request-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops .op-tools:has(.practice-launch),
+  .ops .op-heading:has(.practice-launch) {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 850px) {
+  .inbox-index {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .due-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .request-cards {
+    grid-template-columns: 1fr;
+  }
+  .inbox-index {
+    gap: 6px;
+  }
+  .inbox-index button {
+    padding: 8px;
+    gap: 3px 6px;
+  }
+  .inbox-index button span,
+  .due-strip button {
+    font-size: 12px;
+  }
+  .due-strip button {
+    padding: 8px;
+    gap: 4px;
+  }
+  .week-bars {
+    gap: 3px;
+  }
+  .week-bars button {
+    font-size: 10px;
+  }
+  .ops .op-tools .practice-launch {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .ops .op-tools:has(.practice-launch) .primary {
+    font-size: 12px;
+    padding: 8px;
+  }
+}
+
+.requests .op-title {
+  flex-wrap: wrap;
+}
+.requests .request-shortcuts {
+  margin: 0;
+}
+.requests .inbox-index {
+  margin: 10px 0;
+}
+.requests .job-filters,
+.requests .inbox-pager {
+  margin: 8px 0;
+}
+.request-cards {
+  margin: 8px 0;
+}
+.request-cards .job-record .request-next {
+  flex-wrap: nowrap;
+}
+.request-next .action {
+  flex-shrink: 0;
+}
+.ops .practice h2 {
+  margin: 20px 0;
+}
+@media (max-width: 680px) {
+  .requests .op-title .last-updated {
+    display: none;
+  }
+  .requests .request-shortcuts button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .inbox-index button {
+    grid-template-columns: auto 1fr;
+    align-content: center;
+    padding: 6px;
+  }
+  .inbox-index button strong {
+    font-size: 20px;
+  }
+  .inbox-index button span {
+    font-size: 11px;
+  }
+  .ops .requests .job-record {
+    padding: 10px;
+    gap: 6px;
+  }
+  .requests .job-filters[data-more="false"] label:first-child {
+    font-size: 0;
+    gap: 0;
+  }
+  .requests .inbox-pager:not(:has(button)) {
+    display: none;
+  }
+  .request-cards .job-record .request-next {
+    flex-wrap: wrap;
   }
 }

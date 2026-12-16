@@ -410,6 +410,8 @@ export function Tasks({
 
 type GuestRecord = {
   createdAt: number;
+  dueAt?: number | null;
+  targetTime?: string | null;
   updates: { status: string; at: number; time: string }[];
   id: string;
   message: string;
@@ -585,7 +587,8 @@ export function Guest() {
             {question ? <p>{question.question}</p> : openRequest ? <>
               <p className="guest-latest">{openRequest.message}</p>
               {pendingReply ? <button className="guest-followup" onClick={()=>{select(pendingReply.id);input.current?.focus()}}>Answer question <ChevronRight/></button> :
-                <p><strong>{openRequest.status}</strong> · Updates appear here.</p>}
+                <p><strong>{openRequest.status}</strong> · Sent {Math.max(0,Math.floor((Date.now()/1000-openRequest.createdAt)/60))} min ago
+                {openRequest.dueAt&&<span style={{display:"block"}}>{openRequest.dueAt*1000<Date.now()?"Taking longer than expected · Staff can see the delay":"Next service target · "+openRequest.targetTime+" hotel time"}</span>}</p>}
             </> : <p>Choose one or more, then tap Send.</p>}
           </div>
           <span className="art art3" aria-hidden="true" />
@@ -655,6 +658,7 @@ export function Guest() {
                   <b>You</b>
                   {r.message}
                   <small>{r.time}</small>
+                  {r.dueAt&&<small>Waiting {Math.max(0,Math.floor((Date.now()/1000-r.createdAt)/60))} min · {r.dueAt*1000<Date.now()?"Past target":"Target "+r.targetTime+" hotel time"}</small>}
                 </div>
                 {r.question && (
                   <div className="incoming">

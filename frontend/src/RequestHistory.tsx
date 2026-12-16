@@ -1,12 +1,22 @@
 import { useState } from "react";
 import type { Panel } from "./model";
 import { useSnapshot, useDebouncedSearch, LastUpdated } from "./sync";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import {
+  ChevronRight,
+  RefreshCw,
+  Inbox,
+  AlarmClock,
+  MessageCircleQuestion,
+  ClipboardList,
+  Hourglass,
+  CheckCircle2,
+} from "lucide-react";
 import "./requests.css";
 
 type Records = {
   timezone: string;
   hasMore: boolean;
+  counts: Record<string, number>;
   requests: {
     id: string;
     room: number;
@@ -15,6 +25,10 @@ type Records = {
     question: string | null;
     reply: string | null;
     received: string;
+    receivedAt: number;
+    dueAt: number | null;
+    openTasks: number;
+    bucket: string;
     source: string;
     states: string[];
     outcome: string;
@@ -22,12 +36,12 @@ type Records = {
 };
 
 export function RequestList({
-  today,
+  archive = false,
   active = true,
   openDesk,
   revision = 0,
 }: {
-  today?: string;
+  archive?: boolean;
   active?: boolean;
   openDesk?: (room: number | undefined, panel: Panel) => void;
   revision?: number;
@@ -38,17 +52,18 @@ export function RequestList({
   const query = useDebouncedSearch(search.trim());
   const [room, setRoom] = useState("");
   const roomQuery = useDebouncedSearch(room);
-  const [day, setDay] = useState("");
+  const [bucket, setBucket] = useState(archive ? "all" : "open");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
   const params = new URLSearchParams({
     page: String(page),
     q: query,
+    bucket,
     status,
     source,
   });
   if (room) params.set("room", room);
-  if (day) params.set("day", day);
+
   const path = "manager/requests?" + params;
   const snapshot = useSnapshot<Records>(
     active && roomQuery === room && query === search.trim() ? path : null,
@@ -59,10 +74,29 @@ export function RequestList({
       ? snapshot.data
       : undefined;
   const rows = data?.requests;
+  const counts = data?.counts ?? snapshot.data?.counts ?? {};
+  const open = ["late", "review", "work", "waiting"].reduce(
+    (n, k) => n + (counts[k] ?? 0),
+    0,
+  );
+  const now = Date.now() / 1000;
+  const categories = [
+    ["open", "All open", Inbox],
+    ["late", "Overdue", AlarmClock],
+    ["review", "Review", MessageCircleQuestion],
+    ["work", "Open tasks", ClipboardList],
+    ["waiting", "Pending reply", Hourglass],
+    ["closed", "Resolved", CheckCircle2],
+  ] as const;
+  function choose(key: string) {
+    setBucket(key);
+    setPage(0);
+  }
+
   function reset() {
     setSearch("");
     setRoom("");
-    setDay("");
+    setBucket("open");
     setStatus("");
     setSource("");
     setPage(0);
@@ -70,7 +104,20 @@ export function RequestList({
   return (
     <section className="requests op-panel">
       <div className="op-title">
-        <h2>Guest requests</h2>
+        <div className="request-shortcuts">
+          <button aria-pressed={bucket === "all"} onClick={() => choose("all")}>
+            All messages
+          </button>
+          <button
+            className="extra-filters"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+          >
+            {more ? "Hide filters" : "More filters"}
+            {!more && (room || source || status) ? " · On" : ""}
+          </button>
+        </div>
+
         <div className="inbox-refresh">
           <LastUpdated at={snapshot.updated} />
           <button
@@ -81,27 +128,19 @@ export function RequestList({
           </button>
         </div>
       </div>
-      <div className="request-shortcuts">
-        <button
-          aria-pressed={status === "Unresolved"}
-          onClick={() => {
-            setStatus(status === "Unresolved" ? "" : "Unresolved");
-            setPage(0);
-          }}
-        >
-          Unresolved only
-        </button>
-        <button
-          className="extra-filters"
-          aria-expanded={more}
-          onClick={() => setMore(!more)}
-        >
-          {more ? "Hide filters" : "More filters"}
-          {!more &&
-          (day || room || source || (status && status !== "Unresolved"))
-            ? " · On"
-            : ""}
-        </button>
+      <div className="inbox-index" aria-label="Request groups" role="group">
+        {categories.map(([key, label, Icon]) => (
+          <button
+            key={key}
+            data-group={key}
+            aria-pressed={bucket === key}
+            onClick={() => choose(key)}
+          >
+            <Icon />
+            <strong>{key === "open" ? open : (counts[key] ?? 0)}</strong>
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
       <div className="job-filters" data-more={more} onChange={() => setPage(0)}>
         <label>
@@ -111,7 +150,10 @@ export function RequestList({
             maxLength={100}
             placeholder="Towels, water…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              if (e.target.value) setBucket("all");
+            }}
           />
         </label>
         <label>
@@ -127,17 +169,14 @@ export function RequestList({
           />
         </label>
         <label>
-          Received on
-          <input
-            type="date"
-            value={day}
-            max={today}
-            onChange={(e) => setDay(e.target.value)}
-          />
-        </label>
-        <label>
           Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setBucket("all");
+            }}
+          >
             <option value="">All statuses</option>
             {[
               "Unresolved",
@@ -164,7 +203,7 @@ export function RequestList({
             ))}
           </select>
         </label>
-        {(room || day || status || source || search) && (
+        {(room || status || source || search) && (
           <button className="action" onClick={reset}>
             Clear filters
           </button>
@@ -187,7 +226,9 @@ export function RequestList({
                   1 +
                   "–" +
                   (page * 20 + rows.length) +
-                  " · Newest first · " +
+                  " · " +
+                  (bucket === "closed" ? "Newest first" : "Urgent first") +
+                  " · " +
                   data?.timezone
                 : "No matching requests"}
             </small>
@@ -205,62 +246,129 @@ export function RequestList({
               </>
             )}
           </div>
-          {rows.map((r) => (
-            <article className="job-record" key={r.id}>
-              <div>
-                <strong
-                  data-attention={
-                    r.states.includes("Needs review") ||
-                    r.states.includes("Awaiting approval")
-                  }
+          {!rows.length && (
+            <div className="inbox-empty">
+              <CheckCircle2 />
+              {bucket === "open" && !search && !room && !source
+                ? "All caught up. New guest messages will appear here."
+                : "No messages in this group."}
+              <button
+                className="action"
+                onClick={() => {
+                  reset();
+                  setBucket("all");
+                }}
+              >
+                View all messages
+              </button>
+            </div>
+          )}
+          <div className="request-cards">
+            {rows.map((r) => {
+              const minutes = Math.max(
+                0,
+                Math.floor((now - r.receivedAt) / 60),
+              );
+              const wait =
+                minutes >= 60
+                  ? Math.floor(minutes / 60) + "h " + (minutes % 60) + "m"
+                  : minutes + " min";
+              const due =
+                r.dueAt === null ? null : Math.ceil((r.dueAt - now) / 60);
+              return (
+                <article
+                  className="job-record"
+                  data-group={r.bucket}
+                  key={r.id}
                 >
-                  Room {r.room} ·{" "}
-                  {r.states
-                    .map((s) => (s === "Pending work" ? "Waiting to start" : s))
-                    .join(" · ")}
-                </strong>
-                <span>
-                  {r.received} · {r.source} ·{" "}
-                  {r.current ? "Current stay" : "Past stay"}
-                </span>
-                <div style={{ whiteSpace: "pre-wrap" }}>{r.message}</div>
-                {r.question && <span>Butler · {r.question}</span>}
-                {r.reply && <div>Guest · {r.reply}</div>}
-                {r.outcome && <span>{r.outcome}</span>}
-              </div>
-              {openDesk &&
-                (r.states.includes("Needs review") ? (
-                  <button
-                    className="action"
-                    onClick={() =>
-                      openDesk(r.room, { type: "review", id: r.id })
-                    }
-                  >
-                    Review <ChevronRight />
-                  </button>
-                ) : r.states.includes("Awaiting approval") ? (
-                  <button
-                    className="action"
-                    onClick={() =>
-                      openDesk(r.room, { type: "approvals", id: r.id })
-                    }
-                  >
-                    Decide <ChevronRight />
-                  </button>
-                ) : (
-                  r.current && (
-                    <button
-                      className="action"
-                      onClick={() =>
-                        openDesk(r.room, { type: "detail", room: r.room })
-                      }
-                    >
-                      Open room <ChevronRight />
-                    </button>
-                  )
-                ))}
-            </article>
-          ))}
+                  <div className="request-meta">
+                    <strong>Room {r.room}</strong>
+                    <span className="state-pill">
+                      {r.bucket === "late"
+                        ? "Overdue"
+                        : r.states
+                            .map((s) =>
+                              s === "Pending work" ? "Waiting to start" : s,
+                            )
+                            .join(" · ")}
+                    </span>
+                  </div>
+                  {r.message.length > 110 ? (
+                    <details>
+                      <summary>{r.message.slice(0, 90)}…</summary>
+                      <div className="request-copy">{r.message}</div>
+                    </details>
+                  ) : (
+                    <div className="request-copy">{r.message}</div>
+                  )}
+                  <small>
+                    {r.source} · {r.received}
+                    {!r.current ? " · Past stay" : ""}
+                  </small>
+                  {(r.question || r.reply || r.outcome) && (
+                    <details>
+                      <summary>Conversation details</summary>
+                      {r.question && <p>Butler · {r.question}</p>}
+                      {r.reply && <p>Guest · {r.reply}</p>}
+                      {r.outcome && <p>{r.outcome}</p>}
+                    </details>
+                  )}
+                  <div className="request-next">
+                    <div>
+                      {r.bucket === "closed"
+                        ? "Request closed"
+                        : r.bucket === "waiting"
+                          ? "Open " + wait
+                          : r.current
+                            ? "Guest waiting " + wait
+                            : "Open " + wait}
+                      {due !== null && (
+                        <small>
+                          {r.openTasks > 1 ? "Earliest task · " : ""}
+                          {due <= 0
+                            ? due === 0
+                              ? "Just overdue"
+                              : Math.max(0, -due) + " min overdue"
+                            : "Due in " + due + " min"}
+                        </small>
+                      )}
+                    </div>
+                    {openDesk &&
+                      (r.states.includes("Needs review") ? (
+                        <button
+                          className="action"
+                          onClick={() =>
+                            openDesk(r.room, { type: "review", id: r.id })
+                          }
+                        >
+                          Review <ChevronRight />
+                        </button>
+                      ) : r.states.includes("Awaiting approval") ? (
+                        <button
+                          className="action"
+                          onClick={() =>
+                            openDesk(r.room, { type: "approvals", id: r.id })
+                          }
+                        >
+                          Decide <ChevronRight />
+                        </button>
+                      ) : (
+                        r.current && (
+                          <button
+                            className="action"
+                            onClick={() =>
+                              openDesk(r.room, { type: "detail", room: r.room })
+                            }
+                          >
+                            Open room <ChevronRight />
+                          </button>
+                        )
+                      ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </>
       ) : (
         !snapshot.failure && <p role="status">Loading requests…</p>

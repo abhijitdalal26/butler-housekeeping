@@ -1403,3 +1403,28 @@ def test_compact_operations_preserves_assignments_and_role_scope(client):
                 job for job in compact["jobs"] if job["owner"] == person["id"]
             ]
         assert compact["team"] == normal["team"]
+
+
+def test_inbox_deadlines_and_week(client, monkeypatch):
+    from datetime import timedelta
+    from sqlalchemy.orm import Session
+    from backend import dispatch
+
+    url = "/api/manager/requests?bucket="
+    d = client.get(url + "open").json()
+    assert d["counts"] == {"work": 1, "review": 1, "closed": 1}
+    assert len(d["requests"]) == 2
+    key = room(client, 104)["tasks"][0]["id"]
+    with Session(db.engine) as s, s.begin():
+        dispatch.ticket(s, s.get(db.Task, key)).due = db.now() - timedelta(minutes=2)
+    late = client.get(url + "late").json()
+    assert late["counts"]["late"] == 1
+    assert late["requests"][0]["openTasks"] == 1
+    assert client.post(f"/api/tasks/{key}/complete").is_success
+    assert client.get("/api/operations?activity=true").json()["completedToday"] == 1
+    tomorrow = (db.now().date() + timedelta(days=1)).isoformat()
+    assert not client.get("/api/history?day=" + tomorrow).json()["jobs"]
+    assert (
+        client.get("/api/history?days=7&day=" + tomorrow).json()["jobs"][0]["id"] == key
+    )
+    assert client.get("/api/history?days=8").status_code == 422
